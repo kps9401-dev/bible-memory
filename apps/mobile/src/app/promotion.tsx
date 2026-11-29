@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { MODE_LABEL } from '@bm/core';
 import { Drill, type DrillOutcome } from '@/components/drill';
 import { Body, Button, Card, ErrorBox, Label, Loading, ProgressBar, Screen, Title } from '@/components/ui';
-import { api, type AttemptStart, type PromotionResult, type PromotionStart } from '@/lib/api';
+import { api, needsSubscription, type AttemptStart, type PromotionResult, type PromotionStart } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
 import { colors, space } from '@/constants/theme';
 
@@ -21,6 +21,7 @@ export default function Promotion() {
   const [phase, setPhase] = useState<Phase>({ kind: 'intro' });
   const [passedCount, setPassedCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [paywall, setPaywall] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const begin = async () => {
@@ -33,6 +34,7 @@ export default function Promotion() {
       setPhase({ kind: 'question', index: 0, start: null });
     } catch (e) {
       setError((e as Error).message);
+      setPaywall(needsSubscription(e));
     } finally {
       setBusy(false);
     }
@@ -78,7 +80,8 @@ export default function Promotion() {
     return (
       <Screen edges={[]}>
         <ErrorBox message={error} />
-        <Button title="홈으로" kind="ghost" onPress={() => router.back()} />
+        {paywall ? <Button title="구독 안내 보기" kind="gold" onPress={() => router.replace('/subscribe')} /> : null}
+        <Button title="홈으로" kind="ghost" onPress={() => router.back()} style={{ marginTop: space(2) }} />
       </Screen>
     );
   }

@@ -6,6 +6,7 @@ interface AuthState {
   me: Me | null;
   error: string | null;
   register: (nickname: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   refresh: () => Promise<void>;
   setMe: (me: Me) => void;
   signOut: () => Promise<void>;
@@ -45,14 +46,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(user);
   }, []);
 
+  const login = useCallback(async (email: string, password: string) => {
+    const { token, user } = await api.login(email, password);
+    await saveToken(token);
+    setMe(user);
+  }, []);
+
   const signOut = useCallback(async () => {
     await saveToken(null);
     setMe(null);
   }, []);
 
   const value = useMemo(
-    () => ({ ready, me, error, register, refresh, setMe, signOut }),
-    [ready, me, error, register, refresh, signOut],
+    () => ({ ready, me, error, register, login, refresh, setMe, signOut }),
+    [ready, me, error, register, login, refresh, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

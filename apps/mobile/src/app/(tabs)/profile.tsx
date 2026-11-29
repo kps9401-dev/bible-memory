@@ -1,14 +1,35 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION, MODE_LABEL, PASS_THRESHOLD, POINTS, REVIEW_INTERVALS_DAYS } from '@bm/core';
 import { Body, Button, Card, Label, Screen, Title } from '@/components/ui';
+import { api } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
-import { colors, space } from '@/constants/theme';
+import { colors, radius, space } from '@/constants/theme';
 
 export default function Profile() {
   const me = useMe();
-  const { signOut } = useAuth();
+  const { signOut, setMe } = useAuth();
   const [confirm, setConfirm] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [linkMsg, setLinkMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const sub = me.subscription;
+
+  const link = async () => {
+    setBusy(true);
+    setLinkMsg(null);
+    try {
+      setMe(await api.linkAccount(email.trim(), password));
+      setPassword('');
+      setLinkMsg('연결되었어요. 다른 기기에서 이 이메일로 로그인할 수 있어요.');
+    } catch (e) {
+      setLinkMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Screen>
@@ -21,7 +42,24 @@ export default function Profile() {
           <Stat label="전체 순위" value={`${me.rank}위`} />
           <Stat label="암송 구절" value={`${me.memorized}/${me.totalVerses}`} />
           <Stat label="연속 암송" value={`${me.streak}일`} />
+          <Stat label="대결 레이팅" value={`${me.rating}`} />
         </View>
+      </Card>
+
+      <Card>
+        <Label>구독</Label>
+        <Body style={{ marginBottom: space(3) }}>
+          {sub.status === 'active'
+            ? `구독 중 (${sub.plan === 'yearly' ? '연간' : '월간'}) · ${new Date(sub.until!).toLocaleDateString('ko-KR')}까지`
+            : sub.status === 'trial'
+              ? `무료 체험 중 · ${sub.trialDaysLeft}일 남음`
+              : '무료 체험이 끝났어요'}
+        </Body>
+        <Button
+          title={sub.status === 'active' ? '구독 관리' : '구독 안내 보기'}
+          kind={sub.status === 'active' ? 'ghost' : 'gold'}
+          onPress={() => router.push('/subscribe')}
+        />
       </Card>
 
       <Card>
@@ -46,8 +84,47 @@ export default function Profile() {
 
       <Card>
         <Label>계정</Label>
+        {me.email ? (
+          <Body style={{ marginBottom: space(3) }} >✓ 이메일 연결됨: {me.email}</Body>
+        ) : (
+          <View style={{ marginBottom: space(4) }}>
+            <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
+              이메일을 연결하면 휴대폰을 바꿔도 레벨과 포인트를 그대로 이어갈 수 있어요.
+            </Body>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="이메일"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={inputStyle}
+              testID="link-email"
+            />
+            <TextInput
+              value={password}
+              onChangeText={setPassword}
+              placeholder="비밀번호 (8자 이상)"
+              placeholderTextColor={colors.muted}
+              secureTextEntry
+              style={[inputStyle, { marginTop: space(2) }]}
+              testID="link-password"
+            />
+            <Button
+              title="이메일 연결하기"
+              onPress={link}
+              loading={busy}
+              disabled={!email.trim() || password.length < 8}
+              style={{ marginTop: space(3) }}
+              testID="link-button"
+            />
+          </View>
+        )}
+        {linkMsg ? <Body style={{ marginBottom: space(3) }}>{linkMsg}</Body> : null}
         <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
-          현재 계정은 이 기기에만 저장돼 있어요. 로그아웃하면 이 계정으로 다시 들어올 수 없어요.
+          {me.email
+            ? '로그아웃해도 이메일로 다시 로그인할 수 있어요.'
+            : '이메일을 연결하지 않고 로그아웃하면 이 계정으로 다시 들어올 수 없어요.'}
         </Body>
         {confirm ? (
           <View style={{ gap: space(2) }}>
@@ -65,6 +142,16 @@ export default function Profile() {
     </Screen>
   );
 }
+
+const inputStyle = {
+  backgroundColor: colors.bg,
+  borderRadius: radius.md,
+  borderWidth: 1,
+  borderColor: colors.line,
+  padding: space(3),
+  fontSize: 16,
+  color: colors.ink,
+};
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

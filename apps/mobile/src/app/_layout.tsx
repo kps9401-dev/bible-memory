@@ -24,6 +24,8 @@ export default function RootLayout() {
           <Stack.Screen name="drill" options={{ title: '암송', gestureEnabled: false }} />
           <Stack.Screen name="review" options={{ title: '오늘의 복습' }} />
           <Stack.Screen name="promotion" options={{ title: '승급 시험', gestureEnabled: false }} />
+          <Stack.Screen name="battle-match" options={{ title: '대결', gestureEnabled: false }} />
+          <Stack.Screen name="subscribe" options={{ title: '구독', presentation: 'modal' }} />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

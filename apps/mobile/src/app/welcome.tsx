@@ -7,8 +7,11 @@ import { useAuth } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
 export default function Welcome() {
-  const { ready, me, register } = useAuth();
+  const { ready, me, register, login } = useAuth();
+  const [mode, setMode] = useState<'new' | 'login'>('new');
   const [nickname, setNickname] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +22,8 @@ export default function Welcome() {
     setBusy(true);
     setError(null);
     try {
-      await register(nickname.trim());
+      if (mode === 'new') await register(nickname.trim());
+      else await login(email.trim(), password);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -42,30 +46,70 @@ export default function Welcome() {
           <Body>② 인증한 구절이 쌓이면 승급 시험으로 레벨을 올려요</Body>
           <Body>③ 포인트를 모아 전체 랭킹에 도전해요</Body>
           <Body style={{ color: colors.inkSoft, marginTop: space(2) }}>
-            Level 3부터 다른 사람과 겨루는 대결 모드가 열릴 예정이에요.
+            Level 3부터 다른 사람과 실시간 암송 대결(1:1 · 팀전)을 할 수 있어요.
           </Body>
         </Card>
 
-        <Text style={styles.label}>닉네임</Text>
-        <TextInput
-          testID="nickname-input"
-          value={nickname}
-          onChangeText={setNickname}
-          placeholder="2~12자 (랭킹에 표시돼요)"
-          placeholderTextColor={colors.muted}
-          maxLength={12}
-          autoCorrect={false}
-          style={styles.input}
-          onSubmitEditing={submit}
-        />
+        {mode === 'new' ? (
+          <>
+            <Text style={styles.label}>닉네임</Text>
+            <TextInput
+              testID="nickname-input"
+              value={nickname}
+              onChangeText={setNickname}
+              placeholder="2~12자 (랭킹에 표시돼요)"
+              placeholderTextColor={colors.muted}
+              maxLength={12}
+              autoCorrect={false}
+              style={styles.input}
+              onSubmitEditing={submit}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.label}>이메일</Text>
+            <TextInput
+              testID="login-email"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="연결해 둔 이메일"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              style={styles.input}
+            />
+            <Text style={styles.label}>비밀번호</Text>
+            <TextInput
+              testID="login-password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="8자 이상"
+              placeholderTextColor={colors.muted}
+              secureTextEntry
+              style={styles.input}
+              onSubmitEditing={submit}
+            />
+          </>
+        )}
         {error ? <Body style={{ color: colors.danger, marginTop: space(2) }}>{error}</Body> : null}
         <Button
           testID="start-button"
-          title="시작하기"
+          title={mode === 'new' ? '시작하기' : '로그인'}
           onPress={submit}
           loading={busy}
-          disabled={nickname.trim().length < 2}
+          disabled={mode === 'new' ? nickname.trim().length < 2 : !email.trim() || password.length < 8}
           style={{ marginTop: space(4) }}
+        />
+        <Button
+          testID="toggle-login"
+          title={mode === 'new' ? '이미 계정이 있어요 (이메일로 로그인)' : '처음이에요 (닉네임으로 시작)'}
+          kind="ghost"
+          onPress={() => {
+            setMode(mode === 'new' ? 'login' : 'new');
+            setError(null);
+          }}
+          style={{ marginTop: space(2) }}
         />
         <Text style={styles.footnote}>{BIBLE_ATTRIBUTION}</Text>
       </Screen>

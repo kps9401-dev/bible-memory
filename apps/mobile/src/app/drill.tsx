@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import type { DrillMode } from '@bm/core';
 import { Drill, type DrillOutcome } from '@/components/drill';
 import { Button, ErrorBox, Loading, Screen } from '@/components/ui';
-import { api, type AttemptStart, type Purpose } from '@/lib/api';
+import { api, needsSubscription, type AttemptStart, type Purpose } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { space } from '@/constants/theme';
 
@@ -13,6 +13,7 @@ export default function DrillScreen() {
   const { setMe, refresh } = useAuth();
   const [start, setStart] = useState<AttemptStart | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [paywall, setPaywall] = useState(false);
 
   useEffect(() => {
     setStart(null);
@@ -20,7 +21,10 @@ export default function DrillScreen() {
     api
       .startAttempt(params.verseId, params.mode, params.purpose)
       .then(setStart)
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        setError(e.message);
+        setPaywall(needsSubscription(e));
+      });
   }, [params.verseId, params.mode, params.purpose, params.n]);
 
   const onOutcome = useCallback(
@@ -35,7 +39,8 @@ export default function DrillScreen() {
     return (
       <Screen edges={[]}>
         <ErrorBox message={error} />
-        <Button title="돌아가기" kind="ghost" onPress={() => router.back()} />
+        {paywall ? <Button title="구독 안내 보기" kind="gold" onPress={() => router.push('/subscribe')} /> : null}
+        <Button title="돌아가기" kind="ghost" onPress={() => router.back()} style={{ marginTop: space(2) }} />
       </Screen>
     );
   }

@@ -36,6 +36,18 @@ export default function Home() {
 
       {error ? <Body style={{ color: colors.danger, marginBottom: space(2) }}>{error}</Body> : null}
 
+      {me.subscription.status === 'expired' || (me.subscription.status === 'trial' && me.subscription.trialDaysLeft <= 7) ? (
+        <Pressable onPress={() => router.push('/subscribe')}>
+          <Card style={{ backgroundColor: colors.goldSoft, borderColor: colors.gold }}>
+            <Body style={{ fontWeight: '700' }}>
+              {me.subscription.status === 'expired'
+                ? '무료 체험이 끝났어요. 구독하고 모든 레벨과 대결을 이용하세요 ›'
+                : `무료 체험이 ${me.subscription.trialDaysLeft}일 남았어요 ›`}
+            </Body>
+          </Card>
+        </Pressable>
+      ) : null}
+
       {/* 레벨 카드 */}
       <View style={styles.levelCard}>
         <View style={styles.rowBetween}>
@@ -118,7 +130,7 @@ export default function Home() {
             <Text style={styles.cardTitle}>대결 모드</Text>
             <Body style={{ color: colors.inkSoft }}>
               {me.gameUnlocked
-                ? '1:1 · 팀 대결이 곧 열려요!'
+                ? `1:1 · 팀 대결에 도전하세요! 판돈 ${me.battleStake}P · 레이팅 ${me.rating}`
                 : `Level ${GAME_UNLOCK_LEVEL}이 되면 다른 사람과 암송 대결을 할 수 있어요.`}
             </Body>
           </View>

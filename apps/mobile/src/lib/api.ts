@@ -15,6 +15,11 @@ function resolveBaseUrl(): string {
 }
 
 export const API_URL = resolveBaseUrl();
+export const WS_URL = API_URL.replace(/^http/, 'ws') + '/ws';
+
+export function getToken() {
+  return token;
+}
 const TOKEN_KEY = 'bm.token';
 
 let token: string | null = null;
@@ -81,6 +86,40 @@ export interface Me {
   maxLevel: number;
   gameUnlocked: boolean;
   rank: number;
+  rating: number;
+  battleStake: number;
+  email: string | null;
+  subscription: Subscription;
+}
+
+export interface Subscription {
+  status: 'trial' | 'active' | 'expired';
+  active: boolean;
+  trialEndsAt: number;
+  trialDaysLeft: number;
+  until: number | null;
+  plan: string | null;
+}
+
+export interface Plan {
+  id: 'monthly' | 'yearly';
+  label: string;
+  priceKrw: number;
+  days: number;
+}
+
+export interface BattleRecord {
+  id: number;
+  teamSize: number;
+  stake: number;
+  winner: 'A' | 'B' | null;
+  scoreA: number;
+  scoreB: number;
+  startedAt: number;
+  endReason: string;
+  team: 'A' | 'B';
+  pointsDelta: number;
+  ratingAfter: number;
 }
 
 export interface VerseItem {
@@ -115,7 +154,7 @@ export interface Award {
 export interface AttemptResult {
   accuracy: number;
   passed: boolean;
-  result: 'passed' | 'failed' | 'timeout';
+  result: 'passed' | 'failed' | 'timeout' | 'suspicious';
   awards: Award[];
   pointsAwarded: number;
   correctText: string;
@@ -168,4 +207,16 @@ export const api = {
   startPromotion: () => request<PromotionStart>('POST', '/promotion/start'),
   finishPromotion: (testId: number) => request<PromotionResult>('POST', `/promotion/${testId}/finish`),
   leaderboard: (period: 'all' | 'week') => request<Leaderboard>('GET', `/leaderboard?period=${period}`),
+  linkAccount: (email: string, password: string) => request<Me>('POST', '/auth/link', { email, password }),
+  login: (email: string, password: string) =>
+    request<{ token: string; user: Me }>('POST', '/auth/login', { email, password }),
+  plans: () => request<{ plans: Plan[]; trialDays: number; devBilling: boolean }>('GET', '/subscription/plans'),
+  purchase: (planId: Plan['id'], provider: 'dev' | 'apple' | 'google', receipt?: string) =>
+    request<Me>('POST', '/subscription/purchase', { planId, provider, receipt }),
+  battles: () => request<BattleRecord[]>('GET', '/battles'),
 };
+
+/** 구독이 필요해서 거절된 요청인지 */
+export function needsSubscription(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 402;
+}

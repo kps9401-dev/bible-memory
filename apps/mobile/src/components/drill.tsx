@@ -1,15 +1,16 @@
 // 암송 드릴: 순서 맞추기 / 첫 글자 입력 / 전체 타이핑
 // 시간 제한은 서버가 정한 마감 시각 기준, 인증·복습·승급 중 앱을 벗어나면 즉시 실패 처리한다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MODE_LABEL, PASS_THRESHOLD, initialsProgress, splitWords } from '@bm/core';
+import { looksPasted, useStrictScreen, type LeaveReason } from '@/lib/anticheat';
 import { api, type AttemptResult, type AttemptStart } from '@/lib/api';
 import { colors, radius, space } from '@/constants/theme';
 import { Body, Button, Card, Label, Pill } from './ui';
 
 export type DrillOutcome =
   | { kind: 'result'; result: AttemptResult; answer: string | string[] }
-  | { kind: 'left' }
+  | { kind: 'left'; reason: LeaveReason }
   | { kind: 'gave_up' };
 
 interface Props {
@@ -68,32 +69,13 @@ export function Drill({ start, renderFooter, onOutcome }: Props) {
     finish({ kind: 'gave_up' });
   }, [finish, start.attemptId]);
 
-  // ---- 커닝 방지: 화면 이탈 감지 ----
-  useEffect(() => {
-    if (!strict) return;
-    const leave = () => {
-      if (finishedRef.current) return;
-      finishedRef.current = true;
-      api.abort(start.attemptId, 'left_screen').catch(() => undefined);
-      finish({ kind: 'left' });
-    };
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') leave();
-    });
-    // 웹: 다른 탭/창으로 이동하면 이탈로 본다
-    const onVisibility = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') leave();
-    };
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibility);
-    }
-    return () => {
-      sub.remove();
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibility);
-      }
-    };
-  }, [strict, start.attemptId, finish]);
+  // ---- 커닝 방지: 화면 이탈·스크린샷 감지, 캡처 차단 ----
+  useStrictScreen(strict, (reason) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    api.abort(start.attemptId, 'left_screen').catch(() => undefined);
+    finish({ kind: 'left', reason });
+  });
 
   // ---- 타이머 (서버 시계 기준) ----
   const remaining = useCountdown(start.deadlineAt, start.serverNow, !outcome);
@@ -133,7 +115,12 @@ export function Drill({ start, renderFooter, onOutcome }: Props) {
       {mode === 'order' ? (
         <OrderDrill text={verse.text} answerRef={answerRef} onComplete={submit} />
       ) : mode === 'initials' ? (
-        <InitialsDrill text={verse.text} answerRef={answerRef} onComplete={submit} practice={!strict} />
+        <InitialsDrill
+          text={verse.text}
+          onChange={(v) => (answerRef.current = v)}
+          onComplete={submit}
+          practice={!strict}
+        />
       ) : (
         <FullDrill text={verse.text} answerRef={answerRef} practice={!strict} />
       )}
@@ -220,26 +207,38 @@ function OrderDrill({
 
 // ---------------- 첫 글자 입력 ----------------
 
-function InitialsDrill({
+export function InitialsDrill({
   text,
-  answerRef,
+  onChange: onInput,
   onComplete,
+  onProgress,
   practice,
+  disabled,
 }: {
   text: string;
-  answerRef: React.MutableRefObject<string | string[]>;
+  onChange: (value: string) => void;
   onComplete: () => void;
+  onProgress?: (revealed: number, total: number) => void;
   practice: boolean;
+  disabled?: boolean;
 }) {
   const words = useMemo(() => splitWords(text), [text]);
   const [input, setInput] = useState('');
   const [hintAt, setHintAt] = useState<number | null>(null);
+  const [pasteWarn, setPasteWarn] = useState(false);
   const progress = initialsProgress(text, input);
 
   const onChange = (v: string) => {
+    // 붙여넣기 차단 (연습 모드 제외)
+    if (!practice && looksPasted(input, v)) {
+      setPasteWarn(true);
+      return;
+    }
+    setPasteWarn(false);
     setInput(v);
-    answerRef.current = v;
+    onInput(v);
     const p = initialsProgress(text, v);
+    onProgress?.(p.revealed, words.length);
     if (p.revealed === words.length && !p.wrong) onComplete();
   };
 
@@ -280,6 +279,7 @@ function InitialsDrill({
         testID="initials-input"
         value={input}
         onChangeText={onChange}
+        editable={!disabled}
         autoFocus
         autoCorrect={false}
         autoCapitalize="none"
@@ -290,8 +290,12 @@ function InitialsDrill({
         placeholderTextColor={colors.muted}
       />
       <View style={styles.rowBetween}>
-        <Label style={{ color: progress.wrong ? colors.danger : colors.inkSoft }}>
-          {progress.wrong ? '다음 어절의 첫 글자가 틀렸어요. 지우고 다시 입력하세요.' : ' '}
+        <Label style={{ color: progress.wrong || pasteWarn ? colors.danger : colors.inkSoft, flex: 1 }}>
+          {pasteWarn
+            ? '붙여넣기는 사용할 수 없어요. 직접 입력해 주세요.'
+            : progress.wrong
+              ? '다음 어절의 첫 글자가 틀렸어요. 지우고 다시 입력하세요.'
+              : ' '}
         </Label>
         <Label>
           {progress.revealed} / {words.length}
@@ -322,6 +326,7 @@ function FullDrill({
 }) {
   const [input, setInput] = useState('');
   const [peek, setPeek] = useState(false);
+  const [pasteWarn, setPasteWarn] = useState(false);
   const target = Array.from(text.replace(/[^\p{L}\p{N}]/gu, '')).length;
   const typed = Array.from(input.replace(/[^\p{L}\p{N}]/gu, '')).length;
 
@@ -336,6 +341,11 @@ function FullDrill({
         testID="full-input"
         value={input}
         onChangeText={(v) => {
+          if (!practice && looksPasted(input, v)) {
+            setPasteWarn(true);
+            return;
+          }
+          setPasteWarn(false);
           setInput(v);
           answerRef.current = v;
         }}
@@ -350,7 +360,9 @@ function FullDrill({
         placeholderTextColor={colors.muted}
       />
       <View style={styles.rowBetween}>
-        <Label>입력 글자</Label>
+        <Label style={{ color: pasteWarn ? colors.danger : colors.inkSoft }}>
+          {pasteWarn ? '붙여넣기는 사용할 수 없어요.' : '입력 글자'}
+        </Label>
         <Label>
           {typed} / 약 {target}자
         </Label>
@@ -372,10 +384,13 @@ function FullDrill({
 function ResultView({ outcome, start }: { outcome: DrillOutcome; start: AttemptStart }) {
   if (outcome.kind !== 'result') {
     const left = outcome.kind === 'left';
+    const shot = outcome.kind === 'left' && outcome.reason === 'screenshot';
     return (
       <Card style={{ alignItems: 'center', paddingVertical: space(8) }}>
         <Text style={{ fontSize: 48 }}>{left ? '🚫' : '🏳️'}</Text>
-        <Text style={styles.resultTitle}>{left ? '화면을 벗어나 실패했어요' : '포기했어요'}</Text>
+        <Text style={styles.resultTitle}>
+          {shot ? '스크린샷이 감지되어 실패했어요' : left ? '화면을 벗어나 실패했어요' : '포기했어요'}
+        </Text>
         <Body style={{ textAlign: 'center', color: colors.inkSoft }}>
           {left
             ? '공정한 암송을 위해 인증·복습·승급 시험 중에는 다른 화면으로 이동할 수 없어요.'
@@ -385,7 +400,13 @@ function ResultView({ outcome, start }: { outcome: DrillOutcome; start: AttemptS
     );
   }
   const { result, answer } = outcome;
-  const title = result.passed ? '암송 성공!' : result.result === 'timeout' ? '시간 초과' : '조금 더 연습해요';
+  const title = result.passed
+    ? '암송 성공!'
+    : result.result === 'timeout'
+      ? '시간 초과'
+      : result.result === 'suspicious'
+        ? '입력이 너무 빨라 인정되지 않았어요'
+        : '조금 더 연습해요';
   return (
     <View>
       <Card style={{ alignItems: 'center', paddingVertical: space(6) }}>
@@ -420,7 +441,7 @@ function ResultView({ outcome, start }: { outcome: DrillOutcome; start: AttemptS
 
 // ---------------- 타이머 ----------------
 
-function useCountdown(deadlineAt: number | null, serverNow: number, running: boolean): number | null {
+export function useCountdown(deadlineAt: number | null, serverNow: number, running: boolean): number | null {
   // 기기 시계와 서버 시계 차이 보정
   const offset = useRef(serverNow - Date.now()).current;
   const calc = () => (deadlineAt === null ? null : deadlineAt - (Date.now() + offset));
@@ -434,7 +455,7 @@ function useCountdown(deadlineAt: number | null, serverNow: number, running: boo
   return remaining;
 }
 
-function Timer({ ms, total }: { ms: number; total: number }) {
+export function Timer({ ms, total }: { ms: number; total: number }) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   const urgent = ms < total * 0.25;
   return (
