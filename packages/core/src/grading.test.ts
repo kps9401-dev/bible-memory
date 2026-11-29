@@ -68,3 +68,13 @@ test('인증 모드와 시간 제한', () => {
   assert.equal(modeAllowedForCertify('order', 2), false);
   assert.ok(timeLimitSec('full', JOHN316, 5) < timeLimitSec('full', JOHN316, 1));
 });
+
+test('2단계 규칙: 판돈, Elo, 입력 속도', async () => {
+  const { battleStake, eloNext, tooFast } = await import('./rules');
+  assert.deepEqual([3, 4, 5].map(battleStake), [20, 50, 100]);
+  assert.equal(eloNext(1000, 1000, 1), 1016);
+  assert.equal(eloNext(1000, 1000, 0), 984);
+  assert.equal(tooFast('full', JOHN316, 1000), true);
+  assert.equal(tooFast('full', JOHN316, 30000), false);
+  assert.equal(tooFast('order', JOHN316, 1), false);
+});

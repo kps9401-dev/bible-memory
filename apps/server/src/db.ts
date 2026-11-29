@@ -63,9 +63,54 @@ CREATE TABLE IF NOT EXISTS points_ledger (
 CREATE INDEX IF NOT EXISTS idx_ledger_time ON points_ledger(created_at);
 `;
 
+// 2단계: 대결 기록
+const SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS battles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,              -- random | room
+  team_size INTEGER NOT NULL,
+  stake INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
+  winner_team TEXT,                -- A | B | NULL(무승부)
+  score_a INTEGER NOT NULL DEFAULT 0,
+  score_b INTEGER NOT NULL DEFAULT 0,
+  end_reason TEXT
+);
+CREATE TABLE IF NOT EXISTS battle_players (
+  battle_id INTEGER NOT NULL REFERENCES battles(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  team TEXT NOT NULL,
+  rating_before INTEGER NOT NULL,
+  rating_after INTEGER,
+  points_delta INTEGER NOT NULL DEFAULT 0,
+  forfeited INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (battle_id, user_id)
+);
+`;
+
+/** 1단계 DB에 2단계 컬럼을 추가한다 */
+const USER_COLUMNS_V2: [string, string][] = [
+  ['rating', 'INTEGER NOT NULL DEFAULT 1000'],
+  ['email', 'TEXT'],
+  ['password_hash', 'TEXT'],
+  ['subscription_until', 'INTEGER'],
+  ['subscription_plan', 'TEXT'],
+  ['suspicious_count', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
 export function openDb(path: string): DB {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  db.exec(SCHEMA_V2);
+  for (const [name, def] of USER_COLUMNS_V2) addColumn(db, 'users', name, def);
+  addColumn(db, 'attempts', 'flagged', 'TEXT'); // 의심 입력 사유 (too_fast 등)
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
   return db;
+}
+
+function addColumn(db: DB, table: string, name: string, def: string) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!cols.some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`);
 }

@@ -57,6 +57,21 @@ export function createApp(service: Service) {
 
   app.get('/api/leaderboard', authed((req, uid) => service.leaderboard(uid, req.query.period)));
 
+  // 2단계: 계정 연동
+  app.post('/api/auth/link', authed((req, uid) => service.linkAccount(uid, req.body?.email, req.body?.password)));
+  app.post('/api/auth/login', (req, res) => {
+    res.json(service.login(req.body?.email, req.body?.password));
+  });
+
+  // 2단계: 구독
+  app.get('/api/subscription/plans', (_req, res) => {
+    res.json(service.plans());
+  });
+  app.post('/api/subscription/purchase', authed((req, uid) => service.purchase(uid, req.body ?? {})));
+
+  // 2단계: 대결 기록 (실시간 대결은 /ws WebSocket)
+  app.get('/api/battles', authed((_req, uid) => service.battleHistory(uid)));
+
   app.use((_req, res) => {
     res.status(404).json({ error: '없는 주소입니다.' });
   });

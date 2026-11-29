@@ -84,3 +84,67 @@ export function reviewIntervalDays(stage: number): number {
 export function dailyBonus(streak: number): number {
   return POINTS.dailyBase * Math.min(Math.max(streak, 1), 5);
 }
+
+// ---------------- 2단계: 대결 ----------------
+
+export const BATTLE = {
+  /** 몇 라운드를 먼저 이기면 승리 */
+  roundsToWin: 3,
+  /** 최대 라운드 수 (5라운드 3선승) */
+  maxRounds: 5,
+  /** 라운드 사이 쉬는 시간(ms) */
+  intermissionMs: 4000,
+  /** 대결 출제 방식 */
+  mode: 'initials' as DrillMode,
+  /** 팀 대결 인원 (1 = 1:1) */
+  teamSizes: [1, 2, 3] as const,
+  /** Elo 레이팅 */
+  initialRating: 1000,
+  eloK: 32,
+};
+
+/** 대결에 거는 포인트: 참가자 중 가장 낮은 레벨 기준 */
+export function battleStake(minLevel: number): number {
+  if (minLevel >= 5) return 100;
+  if (minLevel >= 4) return 50;
+  return 20;
+}
+
+/** Elo 기대 승률 */
+export function eloExpected(rating: number, opponent: number): number {
+  return 1 / (1 + Math.pow(10, (opponent - rating) / 400));
+}
+
+/** score: 승 1, 무 0.5, 패 0 */
+export function eloNext(rating: number, opponent: number, score: number): number {
+  return Math.round(rating + BATTLE.eloK * (score - eloExpected(rating, opponent)));
+}
+
+// ---------------- 2단계: 구독 ----------------
+
+export const SUBSCRIPTION = {
+  trialDays: 30,
+  /** 무료 체험이 끝나고 구독하지 않으면 이 단계 구절까지만 인증 가능 */
+  freeMaxTier: 2,
+  plans: [
+    { id: 'monthly', label: '월간 구독', priceKrw: 3900, days: 30 },
+    { id: 'yearly', label: '연간 구독', priceKrw: 29000, days: 365 },
+  ] as const,
+};
+
+export type PlanId = (typeof SUBSCRIPTION.plans)[number]['id'];
+
+// ---------------- 2단계: 커닝 방지 ----------------
+
+/**
+ * 사람이 낼 수 없는 입력 속도. 이보다 빠르면 붙여넣기·자동 입력으로 보고 실패 처리한다.
+ * 전체 타이핑: 글자당 최소 0.12초, 첫 글자: 어절당 최소 0.15초
+ */
+export const MIN_INPUT_SEC = { full: 0.12, initials: 0.15 } as const;
+
+export function tooFast(mode: DrillMode, text: string, elapsedMs: number): boolean {
+  if (mode === 'order') return false;
+  const units =
+    mode === 'full' ? normalize(text).replace(/\s/g, '').length : splitWords(text).length;
+  return elapsedMs < units * MIN_INPUT_SEC[mode] * 1000;
+}

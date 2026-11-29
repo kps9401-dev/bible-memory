@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   GAME_UNLOCK_LEVEL,
   MAX_LEVEL,
@@ -6,7 +6,12 @@ import {
   PROMOTION_PASS_RATIO,
   PROMOTION_QUESTIONS,
   PROMOTION_REQUIREMENT,
+  SUBSCRIPTION,
   VERSES,
+  battleStake,
+  eloNext,
+  tooFast,
+  type PlanId,
   certifyModeForTier,
   dailyBonus,
   getVerse,
@@ -40,7 +45,20 @@ interface UserRow {
   points: number;
   streak: number;
   last_active_date: string | null;
+  created_at: number;
+  rating: number;
+  email: string | null;
+  password_hash: string | null;
+  subscription_until: number | null;
+  subscription_plan: string | null;
 }
+
+export interface ServiceOptions {
+  /** 개발용 결제(실제 결제 없이 구독 활성화) 허용 여부 */
+  devBilling?: boolean;
+}
+
+export type Team = 'A' | 'B';
 
 interface ProgressRow {
   verse_id: string;
@@ -58,6 +76,7 @@ interface AttemptRow {
   mode: DrillMode;
   purpose: Purpose;
   test_id: number | null;
+  started_at: number;
   deadline_at: number | null;
   finished_at: number | null;
 }
@@ -79,7 +98,11 @@ function kstDate(ms: number): string {
 }
 
 export class Service {
-  constructor(private db: DB, private now: () => number = Date.now) {}
+  constructor(
+    private db: DB,
+    private now: () => number = Date.now,
+    private options: ServiceOptions = {},
+  ) {}
 
   // ---------- 계정 ----------
 
@@ -143,6 +166,10 @@ export class Service {
       maxLevel: MAX_LEVEL,
       gameUnlocked: u.level >= GAME_UNLOCK_LEVEL,
       rank: this.rankOf(u),
+      rating: u.rating,
+      battleStake: battleStake(u.level),
+      email: u.email,
+      subscription: this.subscription(u),
     };
   }
 
@@ -198,6 +225,9 @@ export class Service {
     if (purpose === 'practice' || purpose === 'certify') {
       if (!verseUnlocked(verse.tier, u.level)) {
         throw new ApiError(403, `Level ${verse.tier}부터 열리는 구절입니다.`);
+      }
+      if (verse.tier > SUBSCRIPTION.freeMaxTier && !this.subscription(u).active) {
+        throw new ApiError(402, `무료 체험이 끝났어요. ${verse.tier}단계 구절은 구독 후 이용할 수 있어요.`);
       }
     }
     if (purpose === 'certify' && progress?.memorized_at) {
@@ -255,15 +285,21 @@ export class Service {
 
     const normalized = Array.isArray(answer) ? answer.map(String) : typeof answer === 'string' ? answer : '';
     const graded = grade(a.mode, verse.text, normalized);
-    const passed = graded.passed && !timedOut;
-    const result = timedOut ? 'timeout' : passed ? 'passed' : 'failed';
+    // 커닝 방지: 사람이 칠 수 없는 속도로 정답을 냈으면(붙여넣기·자동 입력) 실패 처리
+    const suspicious =
+      a.purpose !== 'practice' && graded.passed && !timedOut && tooFast(a.mode, verse.text, now - a.started_at);
+    const passed = graded.passed && !timedOut && !suspicious;
+    const result = timedOut ? 'timeout' : suspicious ? 'suspicious' : passed ? 'passed' : 'failed';
 
     const awards: { reason: string; amount: number }[] = [];
     this.db.exec('BEGIN');
     try {
       this.db
-        .prepare('UPDATE attempts SET finished_at = ?, accuracy = ?, passed = ?, result = ? WHERE id = ?')
-        .run(now, graded.accuracy, passed ? 1 : 0, result, a.id);
+        .prepare('UPDATE attempts SET finished_at = ?, accuracy = ?, passed = ?, result = ?, flagged = ? WHERE id = ?')
+        .run(now, graded.accuracy, passed ? 1 : 0, result, suspicious ? 'too_fast' : null, a.id);
+      if (suspicious) {
+        this.db.prepare('UPDATE users SET suspicious_count = suspicious_count + 1 WHERE id = ?').run(userId);
+      }
 
       this.db
         .prepare(
@@ -272,7 +308,7 @@ export class Service {
              attempts = attempts + 1,
              best_accuracy = MAX(best_accuracy, excluded.best_accuracy)`,
         )
-        .run(userId, verse.id, timedOut ? 0 : graded.accuracy);
+        .run(userId, verse.id, timedOut || suspicious ? 0 : graded.accuracy);
 
       if (a.purpose === 'certify' && passed) {
         this.db
@@ -365,6 +401,9 @@ export class Service {
     const u = this.user(userId);
     if (u.level >= MAX_LEVEL) {
       throw new ApiError(409, `현재 앱에서는 Level ${MAX_LEVEL}이 최고 레벨입니다. 다음 업데이트를 기다려 주세요.`);
+    }
+    if (u.level >= SUBSCRIPTION.freeMaxTier && !this.subscription(u).active) {
+      throw new ApiError(402, `무료 체험이 끝났어요. Level ${u.level + 1} 승급은 구독 후 이용할 수 있어요.`);
     }
     const required = PROMOTION_REQUIREMENT[u.level];
     const memorized = this.db
@@ -480,8 +519,8 @@ export class Service {
       };
     }
     const rows = this.db
-      .prepare('SELECT id, nickname, level, points FROM users ORDER BY points DESC, level DESC, id ASC LIMIT ?')
-      .all(limit) as { id: number; nickname: string; level: number; points: number }[];
+      .prepare('SELECT id, nickname, level, points, rating FROM users ORDER BY points DESC, level DESC, id ASC LIMIT ?')
+      .all(limit) as { id: number; nickname: string; level: number; points: number; rating: number }[];
     const u = this.user(userId);
     return {
       period: 'all',
@@ -489,4 +528,213 @@ export class Service {
       me: { rank: this.rankOf(u), id: u.id, nickname: u.nickname, level: u.level, points: u.points },
     };
   }
+
+  // ---------- 2단계: 계정 연동 ----------
+
+  /** 지금 계정에 이메일·비밀번호를 연결해, 기기를 바꿔도 로그인할 수 있게 한다. */
+  linkAccount(userId: number, emailRaw: unknown, password: unknown) {
+    const email = typeof emailRaw === 'string' ? emailRaw.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ApiError(400, '이메일 형식이 올바르지 않습니다.');
+    if (typeof password !== 'string' || password.length < 8) {
+      throw new ApiError(400, '비밀번호는 8자 이상이어야 합니다.');
+    }
+    const taken = this.db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, userId);
+    if (taken) throw new ApiError(409, '이미 다른 계정에 연결된 이메일입니다.');
+    this.db
+      .prepare('UPDATE users SET email = ?, password_hash = ? WHERE id = ?')
+      .run(email, hashPassword(password), userId);
+    return this.me(userId);
+  }
+
+  /** 이메일 로그인. 새 토큰을 발급하므로 이전 기기는 로그아웃된다. */
+  login(emailRaw: unknown, password: unknown) {
+    const email = typeof emailRaw === 'string' ? emailRaw.trim().toLowerCase() : '';
+    const u = this.db.prepare('SELECT * FROM users WHERE email = ?').get(email) as UserRow | undefined;
+    if (!u || !u.password_hash || typeof password !== 'string' || !verifyPassword(password, u.password_hash)) {
+      throw new ApiError(401, '이메일 또는 비밀번호가 올바르지 않습니다.');
+    }
+    const token = randomBytes(32).toString('hex');
+    this.db.prepare('UPDATE users SET token_hash = ? WHERE id = ?').run(hashToken(token), u.id);
+    return { token, user: this.me(u.id) };
+  }
+
+  // ---------- 2단계: 구독 (30일 무료 체험) ----------
+
+  private subscription(u: UserRow) {
+    const now = this.now();
+    const trialEndsAt = u.created_at + SUBSCRIPTION.trialDays * DAY_MS;
+    const paid = (u.subscription_until ?? 0) > now;
+    const trial = now < trialEndsAt;
+    return {
+      status: paid ? 'active' : trial ? 'trial' : 'expired',
+      active: paid || trial,
+      trialEndsAt,
+      trialDaysLeft: trial ? Math.ceil((trialEndsAt - now) / DAY_MS) : 0,
+      until: paid ? u.subscription_until : null,
+      plan: paid ? u.subscription_plan : null,
+    } as const;
+  }
+
+  isEntitled(userId: number): boolean {
+    return this.subscription(this.user(userId)).active;
+  }
+
+  plans() {
+    return { plans: SUBSCRIPTION.plans, trialDays: SUBSCRIPTION.trialDays, devBilling: !!this.options.devBilling };
+  }
+
+  /**
+   * 구독 결제 반영. 실제 앱스토어/플레이스토어 영수증 검증은 스토어 계정이 준비되면 연결한다.
+   * 개발 환경에서는 provider 'dev'로 결제 없이 활성화할 수 있다(BILLING_DEV=1).
+   */
+  purchase(userId: number, body: { planId?: unknown; provider?: unknown; receipt?: unknown }) {
+    const plan = SUBSCRIPTION.plans.find((p) => p.id === body.planId);
+    if (!plan) throw new ApiError(400, '알 수 없는 요금제입니다.');
+    if (body.provider !== 'dev') {
+      throw new ApiError(501, '스토어 결제 검증은 아직 연결되지 않았습니다. (앱스토어/플레이스토어 등록 후 연결 예정)');
+    }
+    if (!this.options.devBilling) throw new ApiError(403, '개발용 결제가 꺼져 있습니다.');
+    const u = this.user(userId);
+    const base = Math.max(this.now(), u.subscription_until ?? 0);
+    this.db
+      .prepare('UPDATE users SET subscription_until = ?, subscription_plan = ? WHERE id = ?')
+      .run(base + plan.days * DAY_MS, plan.id as PlanId, userId);
+    return this.me(userId);
+  }
+
+  // ---------- 2단계: 대결 ----------
+
+  /** 대결 참가 자격 확인 후 대결용 프로필을 돌려준다. */
+  battleProfile(userId: number) {
+    const u = this.user(userId);
+    if (u.level < GAME_UNLOCK_LEVEL) throw new ApiError(403, `대결은 Level ${GAME_UNLOCK_LEVEL}부터 할 수 있어요.`);
+    if (!this.subscription(u).active) throw new ApiError(402, '무료 체험이 끝났어요. 대결은 구독 후 이용할 수 있어요.');
+    if (u.points < battleStake(u.level)) {
+      throw new ApiError(409, `대결에 걸 포인트가 부족해요. (필요 ${battleStake(u.level)}P)`);
+    }
+    return { id: u.id, nickname: u.nickname, level: u.level, rating: u.rating, points: u.points };
+  }
+
+  /** 대결 시작: 참가자 모두에게서 판돈을 걷는다. */
+  startBattle(kind: 'random' | 'room', teamSize: number, players: { userId: number; team: Team }[]) {
+    const users = players.map((p) => ({ ...p, u: this.user(p.userId) }));
+    const stake = battleStake(Math.min(...users.map((x) => x.u.level)));
+    const poor = users.find((x) => x.u.points < stake);
+    if (poor) throw new ApiError(409, `${poor.u.nickname}님의 포인트가 부족해 대결을 시작할 수 없어요. (필요 ${stake}P)`);
+    const now = this.now();
+    this.db.exec('BEGIN');
+    try {
+      const info = this.db
+        .prepare('INSERT INTO battles (kind, team_size, stake, started_at) VALUES (?, ?, ?, ?)')
+        .run(kind, teamSize, stake, now);
+      const battleId = Number(info.lastInsertRowid);
+      for (const x of users) {
+        this.db
+          .prepare('INSERT INTO battle_players (battle_id, user_id, team, rating_before) VALUES (?, ?, ?, ?)')
+          .run(battleId, x.userId, x.team, x.u.rating);
+        this.addPoints(x.userId, -stake, '대결 참가 (포인트 걸기)', now);
+      }
+      this.db.exec('COMMIT');
+      return { battleId, stake };
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  /**
+   * 대결 종료 정산. 이긴 팀이 진 팀의 판돈을 나눠 갖고, 무승부면 돌려준다.
+   * 레이팅은 팀 평균 레이팅 기준 Elo로 갱신한다.
+   */
+  finishBattle(
+    battleId: number,
+    winner: Team | null,
+    score: { A: number; B: number },
+    reason: string,
+    forfeited: number[] = [],
+  ) {
+    const b = this.db.prepare('SELECT * FROM battles WHERE id = ?').get(battleId) as
+      | { id: number; stake: number; finished_at: number | null }
+      | undefined;
+    if (!b || b.finished_at) throw new ApiError(409, '이미 끝난 대결입니다.');
+    const players = this.db
+      .prepare('SELECT user_id, team, rating_before FROM battle_players WHERE battle_id = ?')
+      .all(battleId) as { user_id: number; team: Team; rating_before: number }[];
+    const avg = (t: Team) => {
+      const r = players.filter((p) => p.team === t).map((p) => p.rating_before);
+      return r.reduce((s, x) => s + x, 0) / r.length;
+    };
+    const winners = players.filter((p) => p.team === winner);
+    const losers = players.filter((p) => winner && p.team !== winner);
+    const pot = losers.length * b.stake;
+    const share = winners.length ? Math.floor(pot / winners.length) : 0;
+    let remainder = pot - share * winners.length;
+    const now = this.now();
+    const results: { userId: number; team: Team; pointsDelta: number; ratingBefore: number; ratingAfter: number }[] = [];
+
+    this.db.exec('BEGIN');
+    try {
+      for (const p of players) {
+        let payout = 0;
+        let reasonText = '';
+        if (!winner) {
+          payout = b.stake;
+          reasonText = '대결 무승부 (포인트 반환)';
+        } else if (p.team === winner) {
+          payout = b.stake + share + remainder;
+          remainder = 0;
+          reasonText = '대결 승리';
+        }
+        if (payout) this.addPoints(p.user_id, payout, reasonText, now);
+        const scoreFor = !winner ? 0.5 : p.team === winner ? 1 : 0;
+        const opp: Team = p.team === 'A' ? 'B' : 'A';
+        const ratingAfter = eloNext(p.rating_before, avg(opp), scoreFor);
+        this.db.prepare('UPDATE users SET rating = ? WHERE id = ?').run(ratingAfter, p.user_id);
+        const delta = payout - b.stake;
+        this.db
+          .prepare(
+            'UPDATE battle_players SET rating_after = ?, points_delta = ?, forfeited = ? WHERE battle_id = ? AND user_id = ?',
+          )
+          .run(ratingAfter, delta, forfeited.includes(p.user_id) ? 1 : 0, battleId, p.user_id);
+        results.push({ userId: p.user_id, team: p.team, pointsDelta: delta, ratingBefore: p.rating_before, ratingAfter });
+      }
+      this.db
+        .prepare(
+          'UPDATE battles SET finished_at = ?, winner_team = ?, score_a = ?, score_b = ?, end_reason = ? WHERE id = ?',
+        )
+        .run(now, winner, score.A, score.B, reason, battleId);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    return results;
+  }
+
+  battleHistory(userId: number, limit = 20) {
+    return this.db
+      .prepare(
+        `SELECT b.id, b.team_size AS teamSize, b.stake, b.winner_team AS winner, b.score_a AS scoreA,
+                b.score_b AS scoreB, b.started_at AS startedAt, b.end_reason AS endReason,
+                p.team, p.points_delta AS pointsDelta, p.rating_after AS ratingAfter
+         FROM battle_players p JOIN battles b ON b.id = p.battle_id
+         WHERE p.user_id = ? AND b.finished_at IS NOT NULL
+         ORDER BY b.id DESC LIMIT ?`,
+      )
+      .all(userId, limit);
+  }
+}
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  const hash = scryptSync(password, salt, 32);
+  return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [, saltHex, hashHex] = stored.split('$');
+  if (!saltHex || !hashHex) return false;
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return timingSafeEqual(actual, expected);
 }

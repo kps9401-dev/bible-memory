@@ -8,12 +8,18 @@ import { ApiError, Service } from './service';
 
 const DAY = 24 * 60 * 60 * 1000;
 
-function setup() {
+let current: { advance: (ms: number) => number };
+
+function setup(options: { devBilling?: boolean } = {}) {
   let t = Date.UTC(2026, 10, 30, 1, 0, 0); // 2026-11-30 10:00 KST
   const clock = { now: () => t, advance: (ms: number) => (t += ms) };
-  const svc = new Service(openDb(':memory:'), clock.now);
+  current = clock;
+  const svc = new Service(openDb(':memory:'), clock.now, options);
   return { svc, clock };
 }
+
+/** 사람이 입력하는 시간만큼 시계를 진행 (입력 속도 검사 통과용) */
+const typingPause = () => current.advance(20_000);
 
 /** 정답 입력 만들기 */
 function perfectAnswer(mode: DrillMode, text: string): string | string[] {
@@ -25,6 +31,7 @@ function perfectAnswer(mode: DrillMode, text: string): string | string[] {
 function certify(svc: Service, uid: number, verseId: string, mode: DrillMode) {
   const v = VERSES.find((x) => x.id === verseId)!;
   const a = svc.startAttempt(uid, { verseId, mode, purpose: 'certify' });
+  typingPause();
   return svc.submitAttempt(uid, a.attemptId, perfectAnswer(mode, v.text));
 }
 
@@ -105,6 +112,7 @@ test('복습: 하루 뒤 복습 가능, 성공하면 주기 증가', () => {
   clock.advance(DAY + 1000);
   assert.equal(svc.me(uid).dueReviews, 1);
   const a = svc.startAttempt(uid, { verseId: '요3:16', mode: 'initials', purpose: 'review' });
+  typingPause();
   const r = svc.submitAttempt(uid, a.attemptId, perfectAnswer('initials', a.verse.text));
   assert.equal(r.passed, true);
   assert.equal(r.pointsAwarded, 3 + 10); // 복습 3 + 연속 2일차 보너스 10
@@ -127,6 +135,7 @@ test('승급 시험: 10구절 인증 후 응시, 통과하면 Level 2와 200포�
   // 8문제만 맞히고 2문제는 틀림 → 80%로 통과
   test1.questions.forEach((q, i) => {
     const a = svc.startAttempt(uid, { verseId: q.verseId, mode: q.mode, purpose: 'promotion', testId: test1.testId });
+    typingPause();
     svc.submitAttempt(uid, a.attemptId, i < 8 ? perfectAnswer(q.mode, a.verse.text) : []);
   });
   const before = svc.me(uid).points;
