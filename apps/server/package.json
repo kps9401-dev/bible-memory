@@ -1,0 +1,15 @@
+{
+  "name": "@bm/server",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bm/core": "*",
+    "express": "^5.1.0"
+  }
+}

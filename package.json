@@ -1,0 +1,20 @@
+{
+  "name": "bible-memory",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "server": "npm run dev -w @bm/server",
+    "mobile": "npm run start -w @bm/mobile",
+    "test": "npm test -w @bm/core && npm test -w @bm/server",
+    "build:verses": "python3 -I scripts/build_verses.py"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

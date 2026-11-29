@@ -1,0 +1,78 @@
+import express, { type NextFunction, type Request, type Response } from 'express';
+import { ApiError, type Service } from './service';
+
+type Handler = (req: Request, userId: number) => unknown;
+
+export function createApp(service: Service) {
+  const app = express();
+  app.use(express.json({ limit: '32kb' }));
+
+  // 앱(웹 미리보기 포함)에서 호출할 수 있도록 CORS 허용
+  app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
+  const authed =
+    (fn: Handler) =>
+    (req: Request, res: Response): void => {
+      const header = req.header('authorization') ?? '';
+      const token = header.startsWith('Bearer ') ? header.slice(7) : undefined;
+      const userId = service.authenticate(token);
+      res.json(fn(req, userId));
+    };
+
+  const id = (req: Request, name: string) => Number(req.params[name]);
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    res.status(201).json(service.register(req.body?.nickname));
+  });
+
+  app.get('/api/me', authed((_req, uid) => service.me(uid)));
+  app.get('/api/verses', authed((_req, uid) => service.verses(uid)));
+  app.get('/api/reviews/due', authed((_req, uid) => service.dueReviews(uid)));
+
+  app.post('/api/attempts', authed((req, uid) => service.startAttempt(uid, req.body ?? {})));
+  app.post(
+    '/api/attempts/:id/submit',
+    authed((req, uid) => service.submitAttempt(uid, id(req, 'id'), req.body?.answer)),
+  );
+  app.post(
+    '/api/attempts/:id/abort',
+    authed((req, uid) => service.abortAttempt(uid, id(req, 'id'), req.body?.reason)),
+  );
+
+  app.post('/api/promotion/start', authed((_req, uid) => service.startPromotion(uid)));
+  app.post('/api/promotion/:id/finish', authed((req, uid) => service.finishPromotion(uid, id(req, 'id'))));
+
+  app.get('/api/leaderboard', authed((req, uid) => service.leaderboard(uid, req.query.period)));
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: '없는 주소입니다.' });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof ApiError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err instanceof SyntaxError) {
+      res.status(400).json({ error: '요청 형식이 올바르지 않습니다.' });
+      return;
+    }
+    console.error(err);
+    res.status(500).json({ error: '서버 오류가 발생했습니다.' });
+  });
+
+  return app;
+}
