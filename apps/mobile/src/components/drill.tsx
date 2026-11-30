@@ -2,9 +2,10 @@
 // 시간 제한은 서버가 정한 마감 시각 기준, 인증·복습·승급 중 앱을 벗어나면 즉시 실패 처리한다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MODE_LABEL, PASS_THRESHOLD, initialsProgress, splitWords } from '@bm/core';
+import { MODE_LABEL, PASS_THRESHOLD, gradeVoice, initialsProgress, splitWords } from '@bm/core';
 import { looksPasted, useStrictScreen, type LeaveReason } from '@/lib/anticheat';
 import { api, type AttemptResult, type AttemptStart } from '@/lib/api';
+import { abortListening, startListening, stopListening } from '@/lib/speech';
 import { colors, radius, space } from '@/constants/theme';
 import { Body, Button, Card, Label, Pill } from './ui';
 
@@ -119,6 +120,14 @@ export function Drill({ start, renderFooter, onOutcome }: Props) {
           text={verse.text}
           onChange={(v) => (answerRef.current = v)}
           onComplete={submit}
+          practice={!strict}
+        />
+      ) : mode === 'voice' ? (
+        <VoiceDrill
+          text={verse.text}
+          onChange={(v) => {
+            answerRef.current = v;
+          }}
           practice={!strict}
         />
       ) : (
@@ -379,6 +388,139 @@ function FullDrill({
   );
 }
 
+// ---------------- 음성 암송 ----------------
+
+export function VoiceDrill({
+  text,
+  onChange,
+  practice,
+}: {
+  text: string;
+  onChange: (transcript: string) => void;
+  practice: boolean;
+}) {
+  const [listening, setListening] = useState(false);
+  const [finalText, setFinalText] = useState('');
+  const [interim, setInterim] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [peek, setPeek] = useState(false);
+  const cleanup = useRef<(() => void) | null>(null);
+  const finalRef = useRef('');
+
+  const heard = `${finalText} ${interim}`.trim();
+  useEffect(() => {
+    onChange(heard);
+  }, [heard, onChange]);
+
+  // 화면을 떠나면 인식 중지
+  useEffect(
+    () => () => {
+      cleanup.current?.();
+      abortListening();
+    },
+    [],
+  );
+
+  const start = () => {
+    setError(null);
+    setListening(true);
+    cleanup.current?.();
+    cleanup.current = startListening(splitWords(text), {
+      onResult: (transcript, isFinal) => {
+        if (isFinal) {
+          finalRef.current = `${finalRef.current} ${transcript}`.trim();
+          setFinalText(finalRef.current);
+          setInterim('');
+        } else {
+          setInterim(transcript);
+        }
+      },
+      onEnd: () => {
+        setListening(false);
+        // 끝날 때 남은 중간 결과도 확정
+        setInterim((rest) => {
+          if (rest) {
+            finalRef.current = `${finalRef.current} ${rest}`.trim();
+            setFinalText(finalRef.current);
+          }
+          return '';
+        });
+      },
+      onError: (message) => {
+        setError(message);
+        setListening(false);
+      },
+    });
+  };
+
+  const stop = () => {
+    stopListening();
+  };
+
+  const reset = () => {
+    abortListening();
+    cleanup.current?.();
+    finalRef.current = '';
+    setFinalText('');
+    setInterim('');
+    setListening(false);
+  };
+
+  const live = practice && heard ? Math.round(gradeVoice(text, heard).accuracy * 100) : null;
+
+  return (
+    <View>
+      {practice && peek ? (
+        <Card style={{ backgroundColor: colors.goldSoft }}>
+          <Text style={styles.verseText}>{text}</Text>
+        </Card>
+      ) : null}
+
+      <Card style={{ minHeight: 140 }}>
+        <Label>{listening ? '🔴 듣고 있어요…' : '인식된 내용'}</Label>
+        <Text style={styles.verseText} testID="voice-transcript">
+          {finalText}
+          {interim ? <Text style={{ color: colors.muted }}> {interim}</Text> : null}
+          {!heard ? <Text style={{ color: colors.muted }}>마이크 버튼을 누르고 구절을 소리 내어 암송하세요.</Text> : null}
+        </Text>
+      </Card>
+
+      <Pressable
+        testID="voice-mic"
+        accessibilityRole="button"
+        accessibilityLabel={listening ? '말하기 멈추기' : '말하기 시작'}
+        onPress={listening ? stop : start}
+        style={({ pressed }) => [styles.mic, listening && styles.micOn, pressed && { transform: [{ scale: 0.96 }] }]}>
+        <Text style={styles.micIcon}>{listening ? '⏹' : '🎙️'}</Text>
+        <Text style={[styles.micText, listening && { color: '#fff' }]}>
+          {listening ? '멈추기' : heard ? '이어서 말하기' : '말하기 시작'}
+        </Text>
+      </Pressable>
+
+      {error ? <Body style={{ color: colors.danger, marginTop: space(2) }}>{error}</Body> : null}
+
+      <View style={[styles.rowBetween, { alignItems: 'center' }]}>
+        <Pressable onPress={reset} disabled={!heard && !listening}>
+          <Label style={{ color: heard ? colors.primary : colors.muted }}>↺ 처음부터 다시</Label>
+        </Pressable>
+        {live !== null ? <Label>일치도 약 {live}%</Label> : null}
+      </View>
+
+      {practice ? (
+        <Button
+          title={peek ? '본문 숨기기' : '본문 잠깐 보기'}
+          kind="secondary"
+          onPress={() => setPeek((p) => !p)}
+          style={{ marginTop: space(2) }}
+        />
+      ) : null}
+      <Body style={{ color: colors.inkSoft, marginTop: space(2), fontSize: 13 }}>
+        조용한 곳에서 또박또박 말해 주세요. 띄어쓰기·맞춤법·옛말 표기(예: 볼찌어다 → 볼지어다)는 채점에 거의 영향이 없어요.
+      </Body>
+    </View>
+  );
+}
+
 // ---------------- 결과 ----------------
 
 function ResultView({ outcome, start }: { outcome: DrillOutcome; start: AttemptStart }) {
@@ -524,4 +666,17 @@ const styles = StyleSheet.create({
   resultTitle: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: space(2) },
   accuracy: { fontSize: 16, color: colors.inkSoft, marginTop: space(1) },
   passHint: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: space(3) },
+  mic: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space(2),
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.pill,
+    paddingVertical: space(4),
+    marginTop: space(1),
+  },
+  micOn: { backgroundColor: colors.danger },
+  micIcon: { fontSize: 24 },
+  micText: { fontSize: 17, fontWeight: '800', color: colors.primary },
 });

@@ -1,15 +1,17 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { MODE_LABEL, splitWords, timeLimitSec, type DrillMode } from '@bm/core';
+import { MODE_DIFFICULTY, MODE_LABEL, splitWords, timeLimitSec, type DrillMode } from '@bm/core';
 import { Body, Button, Card, ErrorBox, Label, Loading, Pill, Screen, TierBadge } from '@/components/ui';
 import { api, type Purpose, type VerseItem } from '@/lib/api';
 import { useMe } from '@/lib/auth';
+import { speechAvailable } from '@/lib/speech';
 import { STATUS_UI } from '@/lib/status';
 import { colors, radius, space } from '@/constants/theme';
 
-const MODES: DrillMode[] = ['order', 'initials', 'full'];
-const DIFFICULTY: Record<DrillMode, number> = { order: 0, initials: 1, full: 2 };
+const VOICE_OK = speechAvailable();
+// 음성 인식을 쓸 수 없는 환경(Expo Go, 일부 브라우저)에서는 음성 암송을 숨긴다
+const MODES: DrillMode[] = VOICE_OK ? ['order', 'initials', 'full', 'voice'] : ['order', 'initials', 'full'];
 
 /** 읽기 단계: 0 전체 보기 → 1 절반 가리기 → 2 첫 글자만 → 3 모두 가리기 */
 const HIDE_LABELS = ['전체 보기', '절반 가리기', '첫 글자만', '모두 가리기'];
@@ -47,7 +49,7 @@ export default function VerseDetail() {
   const go = (mode: DrillMode, purpose: Purpose) =>
     router.push({ pathname: '/drill', params: { verseId: verse.id, mode, purpose } });
 
-  const certModes = MODES.filter((m) => DIFFICULTY[m] >= DIFFICULTY[verse.certifyMode]);
+  const certModes = MODES.filter((m) => MODE_DIFFICULTY[m] >= MODE_DIFFICULTY[verse.certifyMode]);
 
   return (
     <Screen edges={[]}>
@@ -133,6 +135,11 @@ export default function VerseDetail() {
           {MODES.map((m) => (
             <Button key={m} testID={`practice-${m}`} title={MODE_LABEL[m]} kind="secondary" onPress={() => go(m, 'practice')} />
           ))}
+          {!VOICE_OK ? (
+            <Body style={{ color: colors.inkSoft, fontSize: 13 }}>
+              🎙️ 음성 암송은 설치형 앱 또는 크롬 브라우저에서 이용할 수 있어요.
+            </Body>
+          ) : null}
         </View>
       </Card>
       )}

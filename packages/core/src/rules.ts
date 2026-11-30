@@ -42,9 +42,11 @@ export const MODE_LABEL: Record<DrillMode, string> = {
   order: '순서 맞추기',
   initials: '첫 글자 입력',
   full: '전체 타이핑',
+  voice: '음성 암송',
 };
 
-const MODE_DIFFICULTY: Record<DrillMode, number> = { order: 0, initials: 1, full: 2 };
+/** 음성 암송은 전체 타이핑과 같은 난이도로 본다 (모든 단계에서 인증 가능) */
+export const MODE_DIFFICULTY: Record<DrillMode, number> = { order: 0, initials: 1, full: 2, voice: 2 };
 
 /** 구절 단계(tier)별 암송 인증 최소 모드 */
 export function certifyModeForTier(tier: number): DrillMode {
@@ -79,6 +81,7 @@ export function timeLimitSec(mode: DrillMode, text: string, level: number): numb
   let base: number;
   if (mode === 'order') base = 10 + 2.0 * words;
   else if (mode === 'initials') base = 15 + 1.8 * words;
+  else if (mode === 'voice') base = 15 + 0.6 * chars; // 말하기 + 인식 대기 시간
   else base = 20 + 1.2 * chars;
   return Math.round(base * levelFactor(level));
 }
@@ -151,11 +154,11 @@ export type PlanId = (typeof SUBSCRIPTION.plans)[number]['id'];
  * 사람이 낼 수 없는 입력 속도. 이보다 빠르면 붙여넣기·자동 입력으로 보고 실패 처리한다.
  * 전체 타이핑: 글자당 최소 0.12초, 첫 글자: 어절당 최소 0.15초
  */
-export const MIN_INPUT_SEC = { full: 0.12, initials: 0.15 } as const;
+export const MIN_INPUT_SEC = { full: 0.12, initials: 0.15, voice: 0.08 } as const;
 
 export function tooFast(mode: DrillMode, text: string, elapsedMs: number): boolean {
   if (mode === 'order') return false;
   const units =
-    mode === 'full' ? normalize(text).replace(/\s/g, '').length : splitWords(text).length;
+    mode === 'initials' ? splitWords(text).length : normalize(text).replace(/\s/g, '').length;
   return elapsedMs < units * MIN_INPUT_SEC[mode] * 1000;
 }

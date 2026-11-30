@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   gradeFull,
+  gradeVoice,
   gradeInitials,
   gradeOrder,
   initialsOf,
@@ -91,4 +92,25 @@ test('2단계 규칙: 판돈, Elo, 입력 속도', async () => {
   assert.equal(tooFast('full', JOHN316, 1000), true);
   assert.equal(tooFast('full', JOHN316, 30000), false);
   assert.equal(tooFast('order', JOHN316, 1), false);
+});
+
+test('음성 암송: 옛말 표기·띄어쓰기 차이는 너그럽게, 빠뜨리면 실패', () => {
+  const rev = getVerse('계3:20')!.text; // "볼찌어다 내가 문밖에 서서 ..."
+  // 음성 인식이 현대 표기로 받아쓴 경우
+  const heard = rev.replace('볼찌어다', '볼지어다').replace('문밖에', '문 밖에').replace(/ /g, '  ');
+  const r = gradeVoice(rev, heard);
+  assert.ok(r.accuracy > 0.98 && r.passed, `정확도 ${r.accuracy}`);
+  // 절반만 말하면 실패
+  assert.equal(gradeVoice(rev, rev.slice(0, Math.floor(rev.length / 2))).passed, false);
+  // 받침 하나 틀림 정도는 통과
+  assert.equal(gradeVoice(JOHN316, JOHN316.replace('독생자', '독생잔')).passed, true);
+});
+
+test('음성 암송 규칙: 모든 단계 인증 가능, 시간 제한·속도 검사', async () => {
+  const { MODE_LABEL, modeAllowedForCertify, timeLimitSec, tooFast } = await import('./rules');
+  assert.equal(MODE_LABEL.voice, '음성 암송');
+  for (const tier of [1, 2, 5, 10]) assert.equal(modeAllowedForCertify('voice', tier), true);
+  assert.ok(timeLimitSec('voice', JOHN316, 5) < timeLimitSec('full', JOHN316, 5));
+  assert.equal(tooFast('voice', JOHN316, 1000), true);
+  assert.equal(tooFast('voice', JOHN316, 15000), false);
 });

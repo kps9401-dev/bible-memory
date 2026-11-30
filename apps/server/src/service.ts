@@ -32,7 +32,7 @@ export class ApiError extends Error {
 
 export type Purpose = 'practice' | 'certify' | 'review' | 'promotion';
 const PURPOSES: Purpose[] = ['practice', 'certify', 'review', 'promotion'];
-const MODES: DrillMode[] = ['order', 'initials', 'full'];
+const MODES: DrillMode[] = ['order', 'initials', 'full', 'voice'];
 
 /** 네트워크 지연을 감안한 제출 유예 시간 */
 const SUBMIT_GRACE_MS = 3000;

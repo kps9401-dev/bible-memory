@@ -29,6 +29,18 @@ export function decompose(ch: string): Decomposed | null {
   };
 }
 
+/**
+ * 글자를 자모 단위로 쪼갠다. "한" → ["c18", "j0", "t4"] (초성·중성·종성 번호)
+ * 한글 음절이 아니면 글자 그대로 하나만 돌려준다.
+ */
+export function toJamo(ch: string): string[] {
+  const d = decompose(ch);
+  if (!d) return [ch];
+  const out = [`c${d.cho}`, `j${d.jung}`];
+  if (d.jong) out.push(`t${d.jong}`);
+  return out;
+}
+
 /** 음절의 초성 자모(호환 자모)를 돌려준다. 한글 음절이 아니면 null. */
 export function chosungOf(ch: string): string | null {
   const d = decompose(ch);

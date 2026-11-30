@@ -34,6 +34,17 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "말씀을 소리 내어 암송하면 마이크로 듣고 채점합니다.",
+          "speechRecognitionPermission": "암송한 말씀을 글자로 받아 적어 정확도를 채점합니다.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
+        }
       ]
     ],
     "experiments": {

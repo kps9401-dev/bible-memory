@@ -1,7 +1,7 @@
 // 암송 채점 로직. 서버(최종 판정)와 앱(실시간 피드백)이 함께 사용한다.
-import { chosungOf, decompose } from './hangul';
+import { chosungOf, decompose, toJamo } from './hangul';
 
-export type DrillMode = 'order' | 'initials' | 'full';
+export type DrillMode = 'order' | 'initials' | 'full' | 'voice';
 
 export interface GradeResult {
   /** 0~1 정확도 */
@@ -14,6 +14,8 @@ export const PASS_THRESHOLD: Record<DrillMode, number> = {
   order: 0.8,
   initials: 0.9,
   full: 0.95,
+  // 음성 인식은 맞춤법·띄어쓰기·옛말 표기 오차가 있어 자모 단위로 너그럽게 본다
+  voice: 0.85,
 };
 
 /** 문장부호를 지우고 공백을 하나로 정리한다. */
@@ -104,12 +106,23 @@ export function gradeOrder(text: string, taps: string[]): GradeResult & { comple
   return { ...result(accuracy, 'order'), completed, errors };
 }
 
+/**
+ * 음성 암송 채점: 음성 인식 결과를 자모(초성·중성·종성) 단위로 비교한다.
+ * "볼찌어다" ↔ "볼지어다"처럼 소리는 같고 표기만 다른 경우를 작은 차이로 본다.
+ */
+export function gradeVoice(text: string, transcript: string): GradeResult {
+  const jamo = (s: string) => Array.from(normalize(s).replace(/\s/g, '')).flatMap(toJamo);
+  const target = jamo(text);
+  return result(toAccuracy(editDistance(jamo(transcript), target), target.length), 'voice');
+}
+
 export function grade(mode: DrillMode, text: string, answer: string | string[]): GradeResult {
   if (mode === 'order') {
     const { accuracy, passed } = gradeOrder(text, Array.isArray(answer) ? answer : []);
     return { accuracy, passed };
   }
   const input = Array.isArray(answer) ? answer.join(' ') : answer;
+  if (mode === 'voice') return gradeVoice(text, input);
   return mode === 'initials' ? gradeInitials(text, input) : gradeFull(text, input);
 }
 

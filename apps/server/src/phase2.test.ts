@@ -382,3 +382,21 @@ test('Level 9 → 10 승급: 330구절 인증 후 전체 타이핑 시험, 최�
   clock.advance(p.timeLimitSec! * 500);
   assert.equal(svc.submitAttempt(uid, p.attemptId, p.verse.text).passed, true);
 });
+
+// ---------------- 음성 암송 ----------------
+
+test('음성 암송 인증: 인식 결과(현대 표기)로 통과, 너무 빠르면 의심 처리', () => {
+  const { svc, clock } = setup();
+  const uid = svc.register('음성러').user.id;
+  const a = svc.startAttempt(uid, { verseId: '요3:16', mode: 'voice', purpose: 'certify' });
+  assert.ok(a.timeLimitSec! > 0);
+  clock.advance(10_000);
+  const heard = a.verse.text.replace('멸망치', '멸망치 ').replace('하심이니라', '하심이니라.');
+  const r = svc.submitAttempt(uid, a.attemptId, heard);
+  assert.equal(r.passed, true);
+  assert.equal(r.me.memorized, 1);
+
+  const b = svc.startAttempt(uid, { verseId: '시23:1', mode: 'voice', purpose: 'certify' });
+  clock.advance(300);
+  assert.equal(svc.submitAttempt(uid, b.attemptId, b.verse.text).result, 'suspicious');
+});
