@@ -3,9 +3,19 @@ import { ApiError, type Service } from './service';
 
 type Handler = (req: Request, userId: number) => unknown;
 
-export function createApp(service: Service) {
+export interface AppOptions {
+  /** 프록시(Fly.io·Render 등) 뒤에서 실제 접속 IP를 쓰기 위해 */
+  trustProxy?: boolean;
+  /** 가입·로그인 요청 제한: 같은 IP에서 windowMs 동안 최대 max회 */
+  authRateLimit?: { max: number; windowMs: number };
+}
+
+export function createApp(service: Service, options: AppOptions = {}) {
   const app = express();
+  if (options.trustProxy) app.set('trust proxy', 1);
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
+  const limitAuth = rateLimit(options.authRateLimit ?? { max: 20, windowMs: 10 * 60 * 1000 });
 
   // 앱(웹 미리보기 포함)에서 호출할 수 있도록 CORS 허용
   app.use((req, res, next) => {
@@ -34,7 +44,7 @@ export function createApp(service: Service) {
     res.json({ ok: true });
   });
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', limitAuth, (req, res) => {
     res.status(201).json(service.register(req.body?.nickname));
   });
 
@@ -59,7 +69,7 @@ export function createApp(service: Service) {
 
   // 2단계: 계정 연동
   app.post('/api/auth/link', authed((req, uid) => service.linkAccount(uid, req.body?.email, req.body?.password)));
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', limitAuth, (req, res) => {
     res.json(service.login(req.body?.email, req.body?.password));
   });
 
@@ -90,4 +100,28 @@ export function createApp(service: Service) {
   });
 
   return app;
+}
+
+/** 아주 단순한 IP별 요청 제한 (서버 1대 기준, 메모리에 기록) */
+function rateLimit({ max, windowMs }: { max: number; windowMs: number }) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const key = req.ip ?? 'unknown';
+    let h = hits.get(key);
+    if (!h || h.resetAt <= now) {
+      h = { count: 0, resetAt: now + windowMs };
+      hits.set(key, h);
+      if (hits.size > 10000) {
+        for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+      }
+    }
+    h.count++;
+    if (h.count > max) {
+      res.setHeader('Retry-After', String(Math.ceil((h.resetAt - now) / 1000)));
+      res.status(429).json({ error: '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.' });
+      return;
+    }
+    next();
+  };
 }

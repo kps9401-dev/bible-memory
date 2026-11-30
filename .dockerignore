@@ -1,0 +1,10 @@
+**/node_modules
+.git
+apps/mobile
+docs
+scripts
+**/*.db
+**/*.db-*
+**/*.test.ts
+**/dist
+**/.expo

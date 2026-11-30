@@ -1,0 +1,19 @@
+# Render 배포 설정 (Fly.io 대신 쓸 경우). 디스크는 유료 플랜(Starter 이상)에서만 쓸 수 있습니다.
+services:
+  - type: web
+    name: bible-memory-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore
+    numInstances: 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /data/bible-memory.db
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1

@@ -5,13 +5,41 @@ import { openDb } from './db';
 import { Service } from './service';
 import { attachBattleSocket } from './ws';
 
+const production = process.env.NODE_ENV === 'production';
 const port = Number(process.env.PORT ?? 4000);
 const dbPath = process.env.DB_PATH ?? 'bible-memory.db';
-const devBilling = process.env.BILLING_DEV === '1';
 
-const service = new Service(openDb(dbPath), Date.now, { devBilling });
-const server = createServer(createApp(service));
-attachBattleSocket(server, service, new BattleManager(service));
+// 개발용 결제(결제 없이 구독 활성화)는 운영 서버에서 절대 켜지지 않게 한다
+let devBilling = process.env.BILLING_DEV === '1';
+if (production && devBilling) {
+  console.warn('[경고] 운영 모드에서는 BILLING_DEV를 무시합니다.');
+  devBilling = false;
+}
+
+const db = openDb(dbPath);
+const service = new Service(db, Date.now, { devBilling });
+const server = createServer(createApp(service, { trustProxy: production }));
+const wss = attachBattleSocket(server, service, new BattleManager(service));
+
 server.listen(port, () => {
-  console.log(`성경 암송 서버 실행 중: http://localhost:${port}  (DB: ${dbPath}${devBilling ? ', 개발용 결제 켜짐' : ''})`);
+  console.log(
+    `성경 암송 서버 실행 중: port ${port} (DB: ${dbPath}, ${production ? '운영' : '개발'} 모드${devBilling ? ', 개발용 결제 켜짐' : ''})`,
+  );
 });
+
+// 배포·재시작 시 정상 종료: 새 연결을 받지 않고, 대결 연결을 닫고, DB를 닫는다
+let closing = false;
+function shutdown(signal: string) {
+  if (closing) return;
+  closing = true;
+  console.log(`${signal} 수신: 서버를 종료합니다.`);
+  for (const ws of wss.clients) ws.close(1012, 'server restart');
+  wss.close();
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 10000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

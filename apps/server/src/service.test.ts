@@ -219,3 +219,24 @@ test('HTTP API: 가입 → 인증 → 랭킹', async () => {
     server.close();
   }
 });
+
+test('HTTP API: 가입·로그인 요청 제한', async () => {
+  const { svc } = setup();
+  const server = createApp(svc, { authRateLimit: { max: 2, windowMs: 60000 } }).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+  try {
+    const post = (nickname: string) =>
+      fetch(`${base}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname }),
+      });
+    assert.equal((await post('하나')).status, 201);
+    assert.equal((await post('두나')).status, 201);
+    const third = await post('세나');
+    assert.equal(third.status, 429);
+    assert.ok(third.headers.get('retry-after'));
+  } finally {
+    server.close();
+  }
+});

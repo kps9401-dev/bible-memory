@@ -92,6 +92,45 @@ python3 -I scripts/build_verses.py <bible_1961_krv.json 경로>
 - **스토어 결제 연결:** 지금은 서버가 구독 상태를 관리하고, 개발용 결제(`BILLING_DEV=1`)로만 켤 수 있습니다.
   실제 결제는 App Store Connect / Google Play Console에 구독 상품을 등록한 뒤
   `expo-iap` 등으로 결제하고, `POST /api/subscription/purchase` 에서 영수증을 검증하도록 연결해야 합니다.
-- **화면 캡처 차단·스크린샷 감지는 실기기에서 확인 필요:** 개발 빌드(`eas build --profile development`)로 확인하세요.
+- **화면 캡처 차단·스크린샷 감지는 실기기에서 확인 필요:** `eas build --profile preview` 로 만든 테스트용 앱으로 확인하세요.
 - **Android 화면 분할 감지**는 아직 없습니다 (빠른 입력 검사·시간 제한으로 보완).
-- **서버 배포:** 대결은 한 서버의 메모리에서 진행되므로, 처음에는 서버 1대로 운영하세요.
+
+## 서버 배포 (Fly.io)
+
+서버는 계속 켜져 있으면서 실시간 대결(WebSocket)을 유지하고, SQLite DB를 디스크에 저장합니다.
+그래서 서버리스(Vercel 등)가 아닌 **컨테이너 + 디스크**를 쓰는 Fly.io를 기본으로 설정했습니다.
+대결은 서버 메모리에서 진행되므로 **서버는 1대로 운영**합니다 (`fly.toml` 에 설정됨).
+
+처음 한 번 (flyctl 설치: https://fly.io/docs/flyctl/install/ )
+
+```bash
+fly auth login
+```
+
+```bash
+fly launch --no-deploy --copy-config --name bible-memory-api --region nrt
+```
+
+```bash
+fly volumes create bm_data --region nrt --size 1
+```
+
+```bash
+fly deploy
+```
+
+배포 후 확인: `https://bible-memory-api.fly.dev/api/health` 가 `{"ok":true}` 를 돌려주면 성공입니다.
+앱 이름을 바꿨다면 `fly.toml` 의 `app` 과 `apps/mobile/eas.json` 의 `EXPO_PUBLIC_API_URL` 도 같이 바꾸세요.
+
+- 이후 업데이트는 `fly deploy` 한 번이면 됩니다. 재시작 때 대결 중인 사용자는 연결이 끊겨요.
+- DB 백업: Fly 볼륨은 매일 스냅샷이 자동 저장됩니다 (`fly volumes snapshots list <볼륨ID>`).
+- 운영 모드(`NODE_ENV=production`)에서는 `BILLING_DEV` 를 켜도 무시됩니다.
+- 가입·로그인은 IP당 10분에 20회로 제한됩니다.
+
+Render를 쓰려면 저장소를 연결하고 `render.yaml` (Blueprint)로 만드세요. 디스크는 유료 플랜에서만 쓸 수 있습니다.
+
+앱을 운영 서버에 연결해 빌드하려면 (`apps/mobile` 에서):
+
+```bash
+npx eas-cli@latest build --profile preview --platform android
+```
