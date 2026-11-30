@@ -13,11 +13,25 @@ import { VERSES, getVerse } from './verses';
 
 const JOHN316 = getVerse('요3:16')!.text;
 
-test('구절 데이터: 100구절, 단계별 10/15/20/25/30', () => {
-  assert.equal(VERSES.length, 100);
-  const counts = [1, 2, 3, 4, 5].map((t) => VERSES.filter((v) => v.tier === t).length);
-  assert.deepEqual(counts, [10, 15, 20, 25, 30]);
-  assert.equal(new Set(VERSES.map((v) => v.id)).size, 100);
+test('구절 데이터: 400구절, 단계별 구절 수', () => {
+  assert.equal(VERSES.length, 400);
+  const counts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((t) => VERSES.filter((v) => v.tier === t).length);
+  assert.deepEqual(counts, [10, 15, 20, 25, 30, 50, 60, 60, 60, 70]);
+  assert.equal(new Set(VERSES.map((v) => v.id)).size, 400);
+  // 연속 구절
+  const passage = getVerse('롬5:3-4')!;
+  assert.equal(passage.verseEnd, 4);
+  assert.equal(passage.ref, '로마서 5:3-4');
+});
+
+test('승급 조건: 각 레벨까지 열린 구절 수로 충족 가능', async () => {
+  const { PROMOTION_REQUIREMENT, MAX_LEVEL } = await import('./rules');
+  assert.equal(MAX_LEVEL, 10);
+  for (let level = 1; level < MAX_LEVEL; level++) {
+    const unlocked = VERSES.filter((v) => v.tier <= level).length;
+    assert.ok(PROMOTION_REQUIREMENT[level] <= unlocked, `Lv.${level}: 필요 ${PROMOTION_REQUIREMENT[level]} > 열린 ${unlocked}`);
+    if (level > 1) assert.ok(PROMOTION_REQUIREMENT[level] > PROMOTION_REQUIREMENT[level - 1]);
+  }
 });
 
 test('어절 분리와 첫 글자', () => {
@@ -71,7 +85,7 @@ test('인증 모드와 시간 제한', () => {
 
 test('2단계 규칙: 판돈, Elo, 입력 속도', async () => {
   const { battleStake, eloNext, tooFast } = await import('./rules');
-  assert.deepEqual([3, 4, 5].map(battleStake), [20, 50, 100]);
+  assert.deepEqual([3, 4, 5, 6, 10].map(battleStake), [20, 50, 100, 150, 500]);
   assert.equal(eloNext(1000, 1000, 1), 1016);
   assert.equal(eloNext(1000, 1000, 0), 984);
   assert.equal(tooFast('full', JOHN316, 1000), true);

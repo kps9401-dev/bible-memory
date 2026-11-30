@@ -230,7 +230,7 @@ export default function BattleMatch() {
                   <View key={i} style={styles.slot}>
                     {p ? (
                       <>
-                        <TierBadge tier={Math.min(p.level, 5)} />
+                        <TierBadge tier={p.level} />
                         <Text style={styles.slotName} numberOfLines={1}>
                           {p.nickname}
                           {p.id === room.hostId ? ' 👑' : ''}

@@ -400,7 +400,7 @@ export class Service {
   startPromotion(userId: number) {
     const u = this.user(userId);
     if (u.level >= MAX_LEVEL) {
-      throw new ApiError(409, `현재 앱에서는 Level ${MAX_LEVEL}이 최고 레벨입니다. 다음 업데이트를 기다려 주세요.`);
+      throw new ApiError(409, `이미 최고 레벨(Level ${MAX_LEVEL})이에요. 복습과 대결로 실력을 지켜 주세요.`);
     }
     if (u.level >= SUBSCRIPTION.freeMaxTier && !this.subscription(u).active) {
       throw new ApiError(402, `무료 체험이 끝났어요. Level ${u.level + 1} 승급은 구독 후 이용할 수 있어요.`);

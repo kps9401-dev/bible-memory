@@ -54,6 +54,9 @@ export default function VerseDetail() {
       <View style={styles.head}>
         <TierBadge tier={verse.tier} />
         <Text style={styles.topic}>#{verse.topic}</Text>
+        {verse.verseEnd ? (
+          <Pill text={`연속 ${verse.verseEnd - verse.verse + 1}절`} color={colors.primary} bg={colors.primarySoft} />
+        ) : null}
         <View style={{ marginLeft: 'auto' }}>
           <Pill {...STATUS_UI[verse.status]} />
         </View>
@@ -117,6 +120,13 @@ export default function VerseDetail() {
         </Card>
       ) : null}
 
+      {verse.status === 'locked' ? (
+        <Card style={{ alignItems: 'center' }}>
+          <Body style={{ textAlign: 'center' }}>
+            🔒 Level {verse.tier}이 되면 이 구절을 연습하고 인증할 수 있어요.{'\n'}지금은 본문을 미리 읽어 볼 수 있어요.
+          </Body>
+        </Card>
+      ) : (
       <Card>
         <Label>연습하기 · 시간 제한 없음, 포인트 없음</Label>
         <View style={{ gap: space(2) }}>
@@ -125,6 +135,7 @@ export default function VerseDetail() {
           ))}
         </View>
       </Card>
+      )}
 
       <Body style={{ color: colors.inkSoft, textAlign: 'center' }}>
         시도 {verse.attempts}회 · 최고 정확도 {Math.round(verse.bestAccuracy * 100)}%

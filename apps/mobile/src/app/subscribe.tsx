@@ -65,7 +65,7 @@ export default function Subscribe() {
         <Label>구독하면</Label>
         <Body>✓ {SUBSCRIPTION.freeMaxTier + 1}~5단계 구절 암송 인증과 Level 3 이상 승급</Body>
         <Body>✓ 1:1 · 팀 대결과 포인트 걸기</Body>
-        <Body>✓ 앞으로 추가될 Level 6~10과 구절</Body>
+        <Body>✓ Level 10까지 400구절 전체와 연속 구절 암송</Body>
         <Label style={{ marginTop: space(3) }}>구독하지 않아도</Label>
         <Body style={{ color: colors.inkSoft }}>
           1~{SUBSCRIPTION.freeMaxTier}단계 구절 연습·인증, 복습, 랭킹 보기는 계속 무료예요.

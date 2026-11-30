@@ -152,7 +152,10 @@ function Rules() {
       <Body>
         • {BATTLE.maxRounds}라운드 {BATTLE.roundsToWin}선승. 양쪽이 같은 포인트를 걸고, 이긴 쪽이 가져가요
       </Body>
-      <Body>• 판돈: Lv.3 20P · Lv.4 50P · Lv.5 100P (참가자 중 가장 낮은 레벨 기준)</Body>
+      <Body>
+        • 판돈: Lv.3 20P · Lv.4 50P · Lv.5 100P · Lv.6 150P · Lv.7 200P · Lv.8 300P · Lv.9 400P · Lv.10 500P
+        (참가자 중 가장 낮은 레벨 기준)
+      </Body>
       <Body style={{ color: colors.danger }}>• 화면 이탈·스크린샷·연결 끊김은 즉시 몰수패</Body>
     </Card>
   );

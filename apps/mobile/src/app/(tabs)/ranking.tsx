@@ -44,7 +44,7 @@ export default function Ranking() {
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, { color: '#fff' }]}>나 · {data.me.nickname}</Text>
             </View>
-            <TierBadge tier={Math.min(data.me.level, 5)} />
+            <TierBadge tier={data.me.level} />
             <Text style={[styles.points, { color: '#F2D59A' }]}>{data.me.points.toLocaleString()}P</Text>
           </View>
 
@@ -70,7 +70,7 @@ function Row({ e, mine }: { e: LeaderboardEntry; mine: boolean }) {
       <View style={{ flex: 1 }}>
         <Text style={styles.name}>{e.nickname}</Text>
       </View>
-      <TierBadge tier={Math.min(e.level, 5)} />
+      <TierBadge tier={e.level} />
       <Text style={styles.points}>{e.points.toLocaleString()}P</Text>
     </View>
   );

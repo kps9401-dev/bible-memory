@@ -24,4 +24,9 @@ export const TIER_COLORS: Record<number, string> = {
   3: '#7A5BB5',
   4: '#C4733A',
   5: '#B8862B',
+  6: '#2F7F7A',
+  7: '#B5475B',
+  8: '#4C5BB5',
+  9: '#8A5A2B',
+  10: '#1F2A44',
 };

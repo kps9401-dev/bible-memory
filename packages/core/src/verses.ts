@@ -2,11 +2,13 @@ import data from '../data/verses.json';
 
 export interface Verse {
   id: string; // 예: "요3:16"
-  tier: number; // 1~5, 해당 레벨부터 인증 가능
+  tier: number; // 1~10, 해당 레벨부터 인증 가능
   topic: string;
   book: string;
   chapter: number;
   verse: number;
+  /** 연속 구절의 끝 절 (예: 롬 5:3-4 → 4) */
+  verseEnd?: number;
   ref: string; // 예: "요한복음 3:16"
   text: string;
 }

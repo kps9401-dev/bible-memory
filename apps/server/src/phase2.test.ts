@@ -341,3 +341,44 @@ test('WebSocket: 토큰으로 접속하고 대기열에 들어간다', async () 
   wss.close();
   server.close();
 });
+
+// ---------------- Level 6~10 ----------------
+
+test('Level 9 → 10 승급: 330구절 인증 후 전체 타이핑 시험, 최고 레벨 이후 승급 불가', async () => {
+  const { svc, db, clock } = setup();
+  const uid = svc.register('바울사도').user.id;
+  db.prepare('UPDATE users SET level = 9 WHERE id = ?').run(uid);
+  const { VERSES, splitWords } = await import('@bm/core');
+  const memorize = db.prepare(
+    'INSERT INTO progress (user_id, verse_id, memorized_at, stage, due_at) VALUES (?, ?, ?, 0, ?)',
+  );
+  for (const v of VERSES.filter((x) => x.tier <= 9)) memorize.run(uid, v.id, clock.now(), clock.now() + DAY);
+  assert.equal(svc.me(uid).memorized, 330);
+  assert.deepEqual(svc.me(uid).nextLevel, { level: 10, required: 330, canPromote: true });
+
+  // 9단계 구절 인증은 Level 9에서 가능, 10단계는 잠김
+  assert.throws(
+    () => svc.startAttempt(uid, { verseId: '골1:13-14', mode: 'full', purpose: 'certify' }),
+    (e: ApiError) => e.status === 403,
+  );
+
+  const t = svc.startPromotion(uid);
+  for (const q of t.questions) {
+    const a = svc.startAttempt(uid, { verseId: q.verseId, mode: q.mode, purpose: 'promotion', testId: t.testId });
+    clock.advance(a.timeLimitSec! * 500); // 제한 시간의 절반 동안 입력
+    const answer =
+      q.mode === 'full' ? a.verse.text : q.mode === 'initials' ? initialsOf(a.verse.text).join('') : splitWords(a.verse.text);
+    svc.submitAttempt(uid, a.attemptId, answer);
+  }
+  const done = svc.finishPromotion(uid, t.testId);
+  assert.equal(done.passed, true);
+  assert.equal(done.me.level, 10);
+  assert.equal(done.me.nextLevel, null);
+  assert.throws(() => svc.startPromotion(uid), (e: ApiError) => e.status === 409);
+
+  // Level 10: 연속 구절 인증 (전체 타이핑, 시간 제한이 더 빡빡함)
+  const p = svc.startAttempt(uid, { verseId: '골1:13-14', mode: 'full', purpose: 'certify' });
+  assert.ok(p.timeLimitSec! < 20 + 1.2 * p.verse.text.replace(/[^\p{L}\p{N}]/gu, '').length);
+  clock.advance(p.timeLimitSec! * 500);
+  assert.equal(svc.submitAttempt(uid, p.attemptId, p.verse.text).passed, true);
+});

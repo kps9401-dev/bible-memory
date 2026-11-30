@@ -2,8 +2,8 @@
 import type { DrillMode } from './grading';
 import { normalize, splitWords } from './grading';
 
-/** 1단계(MVP)에서 열려 있는 최고 레벨 */
-export const MAX_LEVEL = 5;
+/** 최고 레벨 */
+export const MAX_LEVEL = 10;
 
 /** 게임 모드가 열리는 레벨 (2단계에서 구현) */
 export const GAME_UNLOCK_LEVEL = 3;
@@ -18,6 +18,10 @@ export const PROMOTION_REQUIREMENT: Record<number, number> = {
   3: 45,
   4: 70,
   5: 100,
+  6: 150,
+  7: 210,
+  8: 270,
+  9: 330,
 };
 
 /** 승급 시험 문항 수와 통과 기준 */
@@ -63,7 +67,9 @@ export function verseUnlocked(tier: number, userLevel: number): boolean {
 function levelFactor(level: number): number {
   if (level <= 2) return 1.5;
   if (level === 3) return 1.2;
-  return 1.0;
+  if (level <= 6) return 1.0;
+  if (level <= 8) return 0.9;
+  return 0.8;
 }
 
 /** 시간 제한(초) */
@@ -105,6 +111,11 @@ export const BATTLE = {
 
 /** 대결에 거는 포인트: 참가자 중 가장 낮은 레벨 기준 */
 export function battleStake(minLevel: number): number {
+  if (minLevel >= 10) return 500;
+  if (minLevel >= 9) return 400;
+  if (minLevel >= 8) return 300;
+  if (minLevel >= 7) return 200;
+  if (minLevel >= 6) return 150;
   if (minLevel >= 5) return 100;
   if (minLevel >= 4) return 50;
   return 20;

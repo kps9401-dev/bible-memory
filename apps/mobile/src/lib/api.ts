@@ -128,6 +128,8 @@ export interface VerseItem {
   topic: string;
   ref: string;
   text: string;
+  verse: number;
+  verseEnd?: number;
   certifyMode: DrillMode;
   status: VerseStatus;
   stage: number;

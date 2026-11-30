@@ -85,7 +85,7 @@ export default function Home() {
           </View>
         ) : (
           <Text style={[styles.levelSmall, { marginTop: space(3) }]}>
-            현재 최고 레벨이에요! Level 6~10은 다음 업데이트에서 열려요.
+            👑 최고 레벨 달성! 복습으로 말씀을 지키고 대결에서 실력을 겨뤄 보세요.
           </Text>
         )}
       </View>
