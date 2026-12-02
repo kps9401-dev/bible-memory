@@ -70,5 +70,16 @@ jobs:
         run: |
           curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://$APP.fly.dev/api/health"
           echo
+          # 웹 앱 첫 화면과 앱 안 경로가 열리는지
+          for path in / /train; do
+            if ! curl -fsS "https://$APP.fly.dev$path" | grep -q '<div id="root"'; then
+              echo "::error::웹 앱 $path 이 열리지 않습니다."
+              exit 1
+            fi
+            echo "웹 앱 $path OK"
+          done
+          # 앱이 불러오는 자바스크립트 파일
+          JS=$(curl -fsS "https://$APP.fly.dev/" | grep -o '/_expo/static/js/web/[^"]*\.js' | head -1)
+          curl -fsS -o /dev/null -w "웹 앱 스크립트 $JS: %{http_code}, %{size_download} bytes\n" "https://$APP.fly.dev$JS"
           echo "✅ 배포 완료: https://$APP.fly.dev"
           echo "### ✅ 배포 완료: https://$APP.fly.dev" >> "$GITHUB_STEP_SUMMARY"
