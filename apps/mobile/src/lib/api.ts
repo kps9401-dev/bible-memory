@@ -3,13 +3,19 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type { DrillMode } from '@bm/core';
 
-/** 서버 주소: EXPO_PUBLIC_API_URL > (웹) 현재 호스트 > (앱) Expo 개발 서버 호스트, 포트 4000 */
+/**
+ * 서버 주소
+ * - 웹: 서버가 웹 앱을 함께 제공하므로 지금 연 주소 그대로 (예: https://malsseum-amsong.fly.dev, http://192.168.0.5:4000)
+ *       단, Expo 개발 서버(8081)로 열었으면 같은 호스트의 4000번
+ * - 앱: EXPO_PUBLIC_API_URL > Expo 개발 서버 호스트의 4000번
+ */
 function resolveBaseUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const { protocol, hostname, port, origin } = window.location;
+    return port === '8081' ? `${protocol}//${hostname}:4000` : origin;
+  }
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.protocol}//${window.location.hostname}:4000`;
-  }
   const host = Constants.expoConfig?.hostUri?.split(':')[0] ?? 'localhost';
   return `http://${host}:4000`;
 }

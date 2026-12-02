@@ -133,6 +133,17 @@ python3 -I scripts/build_verses.py <bible_1961_krv.json 경로>
 
 ## 서버 배포 (Fly.io)
 
+### 자동 배포 (GitHub Actions) — 기본
+
+`main` 브랜치에 서버·앱 코드가 올라오면 `.github/workflows/deploy.yml` 이 **테스트 → Fly.io 배포**를 자동으로 합니다.
+서버가 **웹 앱도 함께 제공**하므로 배포 후 `https://malsseum-amsong.fly.dev` 를 브라우저(아이패드 사파리, 안드로이드 크롬)로 열면 바로 쓸 수 있습니다.
+
+처음 한 번: Fly.io 토큰을 저장소 **Settings → Secrets and variables → Actions → New repository secret** 에
+이름 `FLY_API_TOKEN` 으로 등록합니다. 앱과 DB 디스크는 첫 배포 때 자동으로 만들어집니다.
+Actions 화면의 **배포 (Fly.io) → Run workflow** 로 직접 실행할 수도 있습니다.
+
+### PC에서 직접 배포
+
 서버는 계속 켜져 있으면서 실시간 대결(WebSocket)을 유지하고, SQLite DB를 디스크에 저장합니다.
 그래서 서버리스(Vercel 등)가 아닌 **컨테이너 + 디스크**를 쓰는 Fly.io를 기본으로 설정했습니다.
 대결은 서버 메모리에서 진행되므로 **서버는 1대로 운영**합니다 (`fly.toml` 에 설정됨).

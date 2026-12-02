@@ -1,0 +1,74 @@
+# main 브랜치에 올라오면: 테스트 → Fly.io에 서버·웹 앱 배포
+# 필요한 것: 저장소 Settings → Secrets and variables → Actions 에 FLY_API_TOKEN
+name: 배포 (Fly.io)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/server/**'
+      - 'apps/mobile/**'
+      - 'packages/core/**'
+      - 'Dockerfile'
+      - 'fly.toml'
+      - 'package-lock.json'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch: # Actions 화면에서 직접 실행
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: 테스트
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+
+  deploy:
+    name: 배포
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 토큰 확인
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::저장소 Settings → Secrets and variables → Actions 에 FLY_API_TOKEN 을 등록해 주세요."
+            exit 1
+          fi
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: 앱과 디스크 준비 (처음 한 번만 만들어짐)
+        run: |
+          APP=$(grep '^app = ' fly.toml | cut -d'"' -f2)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          if ! flyctl status -a "$APP" >/dev/null 2>&1; then
+            echo "앱 $APP 을 새로 만듭니다."
+            flyctl apps create "$APP" --org personal
+          fi
+          if [ "$(flyctl volumes list -a "$APP" --json | jq length)" = "0" ]; then
+            echo "DB 디스크(bm_data, 1GB)를 만듭니다."
+            flyctl volumes create bm_data -a "$APP" --region nrt --size 1 --yes
+          fi
+
+      - name: 배포
+        run: flyctl deploy --remote-only --ha=false
+
+      - name: 동작 확인
+        run: |
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://$APP.fly.dev/api/health"
+          echo
+          echo "✅ 배포 완료: https://$APP.fly.dev"
+          echo "### ✅ 배포 완료: https://$APP.fly.dev" >> "$GITHUB_STEP_SUMMARY"

@@ -10,13 +10,13 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev"
+        "EXPO_PUBLIC_API_URL": "https://malsseum-amsong.fly.dev"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev",
+        "EXPO_PUBLIC_API_URL": "https://malsseum-amsong.fly.dev",
         "APP_VARIANT": "production"
       }
     }
