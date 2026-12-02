@@ -6,7 +6,7 @@ import { BATTLE } from '@bm/core';
 import { InitialsDrill, Timer, useCountdown } from '@/components/drill';
 import { Body, Button, Card, Label, Loading, Pill, ProgressBar, Screen, TierBadge } from '@/components/ui';
 import { useStrictScreen } from '@/lib/anticheat';
-import { WS_URL, getToken } from '@/lib/api';
+import { getToken, getWsUrl } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
@@ -131,7 +131,7 @@ export default function BattleMatch() {
 
   // 접속 → 요청한 동작 실행. 화면을 나가면 연결을 끊는다(대결 중이면 몰수패).
   useEffect(() => {
-    const socket = new WebSocket(`${WS_URL}?token=${getToken() ?? ''}`);
+    const socket = new WebSocket(`${getWsUrl()}?token=${getToken() ?? ''}`);
     ws.current = socket;
     socket.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));

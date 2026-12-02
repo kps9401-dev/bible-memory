@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION } from '@bm/core';
+import { ServerSettings } from '@/components/server-settings';
 import { Body, Button, Card, Loading, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
@@ -14,6 +15,7 @@ export default function Welcome() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showServer, setShowServer] = useState(false);
 
   if (!ready) return <Loading />;
   if (me) return <Redirect href="/" />;
@@ -111,6 +113,18 @@ export default function Welcome() {
           }}
           style={{ marginTop: space(2) }}
         />
+        <Button
+          testID="toggle-server"
+          title={showServer ? '서버 설정 닫기' : '⚙️ 서버 주소 설정 (테스트용)'}
+          kind="ghost"
+          onPress={() => setShowServer((v) => !v)}
+          style={{ marginTop: space(6) }}
+        />
+        {showServer ? (
+          <Card style={{ marginTop: space(3) }}>
+            <ServerSettings onChanged={() => setError(null)} />
+          </Card>
+        ) : null}
         <Text style={styles.footnote}>{BIBLE_ATTRIBUTION}</Text>
       </Screen>
     </KeyboardAvoidingView>

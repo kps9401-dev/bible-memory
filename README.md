@@ -6,6 +6,8 @@
 - **2단계:** 실시간 1:1 · 팀 대결과 포인트 걸기 · 커닝 방지 강화 · 30일 무료 체험 후 구독 · 이메일 계정 연동
 - **확장:** 암송 구절 400개(연속 구절 포함) · Level 10까지 · 음성 암송 모드
 
+> 📱 **안드로이드폰에서 직접 테스트하기:** [docs/ANDROID_TEST.md](docs/ANDROID_TEST.md)
+
 ## 구성
 
 ```
@@ -27,7 +29,8 @@ npm install
 npm run server        # API 서버: http://localhost:4000 (대결: ws://localhost:4000/ws)
 ```
 
-개발 중 결제 없이 구독을 켜 보려면 `BILLING_DEV=1 npm run server` 로 실행하세요.
+개발 중 결제 없이 구독을 켜 보려면 `npm run server:test` 로 실행하세요. (윈도우에서도 동작)
+테스트 중 레벨을 바로 올리려면 `npm run test:level -- <닉네임> <레벨> [포인트]`.
 
 ```bash
 npm run mobile        # Expo 개발 서버 → 휴대폰의 Expo Go로 QR 스캔, 또는 w 키로 웹 실행

@@ -14,8 +14,70 @@ function resolveBaseUrl(): string {
   return `http://${host}:4000`;
 }
 
-export const API_URL = resolveBaseUrl();
-export const WS_URL = API_URL.replace(/^http/, 'ws') + '/ws';
+/** 빌드에 들어간 기본 서버 주소 */
+export const DEFAULT_API_URL = resolveBaseUrl();
+const API_URL_KEY = 'bm.apiUrl';
+let apiUrl = DEFAULT_API_URL;
+
+/** 지금 쓰는 서버 주소 (테스트 중에는 앱에서 바꿀 수 있음) */
+export function getApiUrl() {
+  return apiUrl;
+}
+
+export function getWsUrl() {
+  return apiUrl.replace(/^http/, 'ws') + '/ws';
+}
+
+/** 저장해 둔 서버 주소를 불러온다 (앱 시작 시 한 번) */
+export async function loadApiUrl(): Promise<string> {
+  try {
+    const saved = await AsyncStorage.getItem(API_URL_KEY);
+    if (saved) apiUrl = saved;
+  } catch {
+    // 저장소를 못 쓰면 기본값
+  }
+  return apiUrl;
+}
+
+/**
+ * 사용자가 입력한 주소를 정리한다.
+ * "192.168.0.5" → "http://192.168.0.5:4000", "https://abc.fly.dev/" → "https://abc.fly.dev"
+ */
+export function normalizeServerUrl(input: string): string {
+  let url = input.trim().replace(/\/+$/, '');
+  if (!url) return url;
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`;
+  const m = url.match(/^(https?):\/\/([^/:]+)(:\d+)?$/i);
+  // 내부망 IP·localhost에 포트가 없으면 서버 기본 포트 4000을 붙인다
+  if (m && !m[3] && /^(localhost|\d+\.\d+\.\d+\.\d+)$/.test(m[2])) url = `${m[1]}://${m[2]}:4000`;
+  return url;
+}
+
+/** 서버가 응답하는지 확인 (5초 안에) */
+export async function checkServer(url: string): Promise<void> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`${url}/api/health`, { signal: ctrl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error();
+  } catch {
+    throw new ApiError(0, `서버(${url})에 연결할 수 없어요. 주소와 와이파이를 확인해 주세요.`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** 서버 주소를 바꾼다. null이면 기본값으로 */
+export async function setApiUrl(url: string | null) {
+  apiUrl = url ?? DEFAULT_API_URL;
+  try {
+    if (url) await AsyncStorage.setItem(API_URL_KEY, url);
+    else await AsyncStorage.removeItem(API_URL_KEY);
+  } catch {
+    // 이번 실행 동안만 유지
+  }
+}
 
 export function getToken() {
   return token;
@@ -52,7 +114,7 @@ export class ApiError extends Error {
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api${path}`, {
+    res = await fetch(`${apiUrl}/api${path}`, {
       method,
       headers: {
         'Content-Type': 'application/json',

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ApiError, api, loadToken, saveToken, type Me } from './api';
+import { ApiError, api, loadApiUrl, loadToken, saveToken, type Me } from './api';
 
 interface AuthState {
   ready: boolean;
@@ -35,6 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     (async () => {
+      await loadApiUrl();
       if (await loadToken()) await refresh();
       setReady(true);
     })();

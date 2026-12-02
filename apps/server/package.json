@@ -6,7 +6,8 @@
     "dev": "tsx watch src/index.ts",
     "start": "NODE_ENV=production tsx src/index.ts",
     "test": "tsx --test --test-concurrency=1 src/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "tool:level": "tsx src/tools/set-level.ts"
   },
   "dependencies": {
     "@bm/core": "*",

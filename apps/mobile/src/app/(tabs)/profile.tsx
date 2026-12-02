@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION, MODE_LABEL, PASS_THRESHOLD, POINTS, REVIEW_INTERVALS_DAYS } from '@bm/core';
+import { ServerSettings } from '@/components/server-settings';
 import { Body, Button, Card, Label, Screen, Title } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
@@ -134,6 +135,14 @@ export default function Profile() {
         ) : (
           <Button title="로그아웃" kind="ghost" onPress={() => setConfirm(true)} />
         )}
+      </Card>
+
+      <Card>
+        <Label>⚙️ 테스트 설정 · 서버 주소</Label>
+        <Body style={{ color: colors.danger, fontSize: 13, marginBottom: space(3) }}>
+          서버를 바꾸면 로그아웃돼요. 계정은 서버마다 따로예요.
+        </Body>
+        <ServerSettings onChanged={signOut} />
       </Card>
 
       <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: space(2) }}>

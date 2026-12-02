@@ -6,11 +6,19 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev" }
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev"
+      }
     },
     "production": {
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev" }
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://bible-memory-api.fly.dev",
+        "APP_VARIANT": "production"
+      }
     }
   },
   "submit": {
