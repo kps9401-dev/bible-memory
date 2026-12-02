@@ -240,3 +240,29 @@ test('HTTP API: 가입·로그인 요청 제한', async () => {
     server.close();
   }
 });
+
+test('웹 앱 함께 제공: 첫 화면·앱 안 경로는 index.html, API는 그대로', async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'bm-web-'));
+  writeFileSync(join(dir, 'index.html'), '<html>말씀암송</html>');
+  writeFileSync(join(dir, 'app.js'), 'console.log(1)');
+  const { svc } = setup();
+  const server = createApp(svc, { webDir: dir }).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const path of ['/', '/train', '/verse/%EB%A1%AC5%3A3-4']) {
+      const r = await fetch(base + path);
+      assert.equal(r.status, 200, path);
+      assert.match(await r.text(), /말씀암송/);
+    }
+    assert.equal(await (await fetch(base + '/app.js')).text(), 'console.log(1)');
+    assert.deepEqual(await (await fetch(base + '/api/health')).json(), { ok: true });
+    const missing = await fetch(base + '/api/nope');
+    assert.equal(missing.status, 404);
+    assert.match((await missing.json()).error, /없는 주소/);
+  } finally {
+    server.close();
+  }
+});

@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
+import { join, resolve } from 'node:path';
 import { createApp } from './app';
 import { BattleManager } from './battle';
 import { openDb } from './db';
@@ -19,7 +21,10 @@ if (production && devBilling) {
 
 const db = openDb(dbPath);
 const service = new Service(db, Date.now, { devBilling });
-const server = createServer(createApp(service, { trustProxy: production }));
+// 웹 앱 빌드(npm run web:build)가 있으면 같은 주소에서 함께 제공
+const webDir = process.env.WEB_DIR ?? resolve(__dirname, '../../mobile/dist');
+const hasWeb = existsSync(join(webDir, 'index.html'));
+const server = createServer(createApp(service, { trustProxy: production, webDir: hasWeb ? webDir : undefined }));
 const wss = attachBattleSocket(server, service, new BattleManager(service));
 
 server.listen(port, () => {
@@ -35,7 +40,9 @@ server.listen(port, () => {
     for (const ip of ips) {
       const typed = port === 4000 ? ip : `${ip}:${port}`;
       console.log(`  휴대폰 앱의 서버 주소에 입력: ${typed}  (= http://${ip}:${port})`);
+      if (hasWeb) console.log(`  아이패드·PC 브라우저로 열기: http://${ip}:${port}`);
     }
+    if (!hasWeb) console.log('  (웹 앱을 함께 열려면 먼저 npm run web:build 를 실행하세요)');
   }
 });
 

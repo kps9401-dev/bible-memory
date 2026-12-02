@@ -25,7 +25,7 @@ export function Screen({
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView style={{ width: '100%' }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.inner}>{children}</View>
         </ScrollView>
       ) : (
@@ -154,8 +154,8 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: space(4), paddingBottom: space(10) },
+  screen: { flex: 1, width: '100%', alignSelf: 'stretch', backgroundColor: colors.bg },
+  content: { padding: space(4), paddingBottom: space(10), width: '100%', alignItems: 'center' },
   inner: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   sub: { fontSize: 14, color: colors.inkSoft, marginTop: space(1) },

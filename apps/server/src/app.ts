@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { ApiError, type Service } from './service';
 
@@ -8,6 +10,8 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** 가입·로그인 요청 제한: 같은 IP에서 windowMs 동안 최대 max회 */
   authRateLimit?: { max: number; windowMs: number };
+  /** 웹 앱 빌드 폴더 (apps/mobile/dist). 있으면 같은 주소에서 웹 앱도 제공 */
+  webDir?: string;
 }
 
 export function createApp(service: Service, options: AppOptions = {}) {
@@ -81,6 +85,16 @@ export function createApp(service: Service, options: AppOptions = {}) {
 
   // 2단계: 대결 기록 (실시간 대결은 /ws WebSocket)
   app.get('/api/battles', authed((_req, uid) => service.battleHistory(uid)));
+
+  // 웹 앱 (아이패드·PC 브라우저에서 같은 주소로 열기)
+  const webDir = options.webDir;
+  if (webDir && existsSync(join(webDir, 'index.html'))) {
+    app.use(express.static(webDir, { index: 'index.html', maxAge: '1h' }));
+    // 앱 안의 경로(/train, /verse/... 등)로 바로 들어오거나 새로고침해도 앱을 연다
+    app.get(/^\/(?!api\/|api$|ws$).*/, (_req, res) => {
+      res.sendFile(join(webDir, 'index.html'));
+    });
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: '없는 주소입니다.' });

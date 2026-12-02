@@ -9,6 +9,7 @@
     "server": "npm run dev -w @bm/server",
     "server:test": "npm run dev -w @bm/server -- --dev-billing",
     "mobile": "npm run start -w @bm/mobile",
+    "web:build": "npm run export:web -w @bm/mobile",
     "test": "npm test -w @bm/core && npm test -w @bm/server",
     "test:level": "npm run tool:level -w @bm/server --",
     "build:verses": "python3 -I scripts/build_verses.py"
