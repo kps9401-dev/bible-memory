@@ -90,6 +90,9 @@ interface TestRow {
   result: string | null;
 }
 
+/** 저장된 토큰이 더 이상 맞지 않을 때 (대부분 다른 기기에서 새로 로그인한 경우) */
+export const SESSION_REVOKED_MESSAGE = '다른 기기에서 로그인되어 이 기기는 로그아웃되었습니다. 다시 로그인해 주세요.';
+
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** 한국 시간 기준 날짜 문자열 (연속 출석 계산용) */
@@ -104,6 +107,13 @@ export class Service {
     private options: ServiceOptions = {},
   ) {}
 
+  /** 새 기기 로그인으로 기존 로그인이 해지될 때 알림 (열려 있는 대결 연결 끊기 등) */
+  private revokeListeners = new Set<(userId: number) => void>();
+  onSessionRevoked(listener: (userId: number) => void): () => void {
+    this.revokeListeners.add(listener);
+    return () => this.revokeListeners.delete(listener);
+  }
+
   // ---------- 계정 ----------
 
   register(nicknameRaw: unknown) {
@@ -112,7 +122,9 @@ export class Service {
       throw new ApiError(400, '닉네임은 2~12자의 한글·영문·숫자·밑줄만 쓸 수 있습니다.');
     }
     const exists = this.db.prepare('SELECT 1 FROM users WHERE nickname = ?').get(nickname);
-    if (exists) throw new ApiError(409, '이미 사용 중인 닉네임입니다.');
+    if (exists) {
+      throw new ApiError(409, '이미 사용 중인 닉네임입니다. 내 계정이라면 아래 "이메일로 로그인"을 눌러 주세요.');
+    }
     const token = randomBytes(32).toString('hex');
     const info = this.db
       .prepare('INSERT INTO users (nickname, token_hash, created_at) VALUES (?, ?, ?)')
@@ -125,7 +137,7 @@ export class Service {
     const row = this.db.prepare('SELECT id FROM users WHERE token_hash = ?').get(hashToken(token)) as
       | { id: number }
       | undefined;
-    if (!row) throw new ApiError(401, '로그인 정보가 올바르지 않습니다.');
+    if (!row) throw new ApiError(401, SESSION_REVOKED_MESSAGE);
     return row.id;
   }
 
@@ -555,6 +567,7 @@ export class Service {
     }
     const token = randomBytes(32).toString('hex');
     this.db.prepare('UPDATE users SET token_hash = ? WHERE id = ?').run(hashToken(token), u.id);
+    for (const listener of this.revokeListeners) listener(u.id);
     return { token, user: this.me(u.id) };
   }
 

@@ -111,6 +111,16 @@ export async function saveToken(value: string | null) {
   }
 }
 
+/**
+ * 저장된 로그인이 서버에서 해지됐을 때(다른 기기에서 새로 로그인 등) 부를 함수.
+ * auth.tsx가 등록해서, 어느 화면에 있든 바로 로그아웃시키고 안내를 띄운다.
+ */
+let onSessionRevoked: ((message: string) => void) | null = null;
+export function setSessionRevokedHandler(handler: ((message: string) => void) | null) {
+  onSessionRevoked = handler;
+}
+export const SESSION_REVOKED_MESSAGE = '다른 기기에서 로그인되어 이 기기는 로그아웃되었어요. 다시 로그인해 주세요.';
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -119,6 +129,7 @@ export class ApiError extends Error {
 
 async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const sentToken = token;
   try {
     res = await fetch(`${apiUrl}/api${path}`, {
       method,
@@ -132,6 +143,9 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
     throw new ApiError(0, '서버에 연결할 수 없습니다. 네트워크를 확인해 주세요.');
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && sentToken && sentToken === token) {
+    onSessionRevoked?.(data.error ?? SESSION_REVOKED_MESSAGE);
+  }
   if (!res.ok) throw new ApiError(res.status, data.error ?? '요청을 처리하지 못했습니다.');
   return data as T;
 }

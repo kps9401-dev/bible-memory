@@ -3,18 +3,21 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION } from '@bm/core';
 import { ServerSettings } from '@/components/server-settings';
+import { ApiError } from '@/lib/api';
 import { Body, Button, Card, Loading, Screen } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
 export default function Welcome() {
-  const { ready, me, register, login } = useAuth();
-  const [mode, setMode] = useState<'new' | 'login'>('new');
+  const { ready, me, notice, register, login } = useAuth();
+  // 다른 기기 로그인으로 로그아웃된 경우에는 바로 이메일 로그인 화면으로
+  const [mode, setMode] = useState<'new' | 'login'>(() => (notice ? 'login' : 'new'));
   const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nicknameTaken, setNicknameTaken] = useState(false);
   const [showServer, setShowServer] = useState(false);
 
   if (!ready) return <Loading />;
@@ -23,11 +26,13 @@ export default function Welcome() {
   const submit = async () => {
     setBusy(true);
     setError(null);
+    setNicknameTaken(false);
     try {
       if (mode === 'new') await register(nickname.trim());
       else await login(email.trim(), password);
     } catch (e) {
       setError((e as Error).message);
+      if (mode === 'new' && e instanceof ApiError && e.status === 409) setNicknameTaken(true);
     } finally {
       setBusy(false);
     }
@@ -51,6 +56,12 @@ export default function Welcome() {
             Level 3부터 다른 사람과 실시간 암송 대결(1:1 · 팀전)을 할 수 있어요.
           </Body>
         </Card>
+
+        {notice ? (
+          <Card style={{ marginBottom: space(3) }}>
+            <Body style={{ color: colors.danger }}>{notice}</Body>
+          </Card>
+        ) : null}
 
         {mode === 'new' ? (
           <>
@@ -95,6 +106,19 @@ export default function Welcome() {
           </>
         )}
         {error ? <Body style={{ color: colors.danger, marginTop: space(2) }}>{error}</Body> : null}
+        {nicknameTaken ? (
+          <Button
+            testID="go-email-login"
+            title="내 계정이에요 → 이메일로 로그인"
+            kind="ghost"
+            onPress={() => {
+              setMode('login');
+              setError(null);
+              setNicknameTaken(false);
+            }}
+            style={{ marginTop: space(2) }}
+          />
+        ) : null}
         <Button
           testID="start-button"
           title={mode === 'new' ? '시작하기' : '로그인'}
@@ -110,6 +134,7 @@ export default function Welcome() {
           onPress={() => {
             setMode(mode === 'new' ? 'login' : 'new');
             setError(null);
+            setNicknameTaken(false);
           }}
           style={{ marginTop: space(2) }}
         />

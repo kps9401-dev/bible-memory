@@ -144,7 +144,11 @@ export default function BattleMatch() {
       if (msg.t === 'match.end') refresh();
       dispatch(msg);
     };
-    socket.onclose = () => dispatch({ t: '_closed' });
+    socket.onclose = (ev) => {
+      // 다른 기기에서 로그인해 연결이 끊긴 경우: 내 정보를 다시 불러오면 로그아웃 처리된다
+      if (ev.code === 4001) refresh();
+      dispatch({ t: '_closed' });
+    };
     return () => socket.close();
   }, [params.action, params.teamSize, params.code, params.n, send, refresh]);
 

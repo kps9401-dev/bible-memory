@@ -342,6 +342,26 @@ test('WebSocket: 토큰으로 접속하고 대기열에 들어간다', async () 
   server.close();
 });
 
+test('WebSocket: 다른 기기에서 로그인하면 이전 기기의 대결 연결이 끊긴다', async () => {
+  const { svc, player } = setup({}, true);
+  const manager = new BattleManager(svc, { intermissionMs: 5 });
+  const server = createServer(createApp(svc));
+  const wss = attachBattleSocket(server, svc, manager);
+  await new Promise<void>((r) => server.listen(0, r));
+  const port = (server.address() as AddressInfo).port;
+  const a = player('도마');
+  svc.linkAccount(a.id, 'thomas@example.com', 'password123');
+
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${a.token}`);
+  await new Promise<void>((resolve) => ws.on('message', () => resolve()));
+  const closed = new Promise((r) => ws.on('close', (c, reason) => r([c, String(reason)])));
+  svc.login('thomas@example.com', 'password123');
+  assert.deepEqual(await closed, [4001, 'session_revoked']);
+  assert.throws(() => svc.authenticate(a.token), (e: ApiError) => /다른 기기에서 로그인/.test(e.message));
+  wss.close();
+  server.close();
+});
+
 // ---------------- Level 6~10 ----------------
 
 test('Level 9 → 10 승급: 330구절 인증 후 전체 타이핑 시험, 최고 레벨 이후 승급 불가', async () => {
