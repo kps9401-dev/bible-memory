@@ -11,6 +11,9 @@ primary_region = "nrt" # 도쿄 (한국에서 가장 가까운 지역)
   DB_PATH = "/data/bible-memory.db"
   # Google Play 결제를 붙이기 전 첫 출시: 모든 기능 무료 (구독 화면도 숨김)
   FREE_ACCESS = "1"
+  # 개인정보처리방침·계정 삭제 안내 페이지의 문의처
+  CONTACT_EMAIL = "kps9401@gmail.com"
+  OPERATOR_NAME = "주니엔유니"
 
 # SQLite DB를 저장할 디스크 (fly volumes create bm_data --region nrt --size 1)
 [[mounts]]
