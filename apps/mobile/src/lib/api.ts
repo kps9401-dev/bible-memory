@@ -175,7 +175,8 @@ export interface Me {
 }
 
 export interface Subscription {
-  status: 'trial' | 'active' | 'expired';
+  /** free = 결제 연결 전 전체 무료 개방 (구독 화면을 숨긴다) */
+  status: 'free' | 'trial' | 'active' | 'expired';
   active: boolean;
   trialEndsAt: number;
   trialDaysLeft: number;
@@ -292,6 +293,7 @@ export const api = {
   finishPromotion: (testId: number) => request<PromotionResult>('POST', `/promotion/${testId}/finish`),
   leaderboard: (period: 'all' | 'week') => request<Leaderboard>('GET', `/leaderboard?period=${period}`),
   linkAccount: (email: string, password: string) => request<Me>('POST', '/auth/link', { email, password }),
+  deleteAccount: (password?: string) => request<{ ok: true }>('POST', '/account/delete', { password }),
   login: (email: string, password: string) =>
     request<{ token: string; user: Me }>('POST', '/auth/login', { email, password }),
   plans: () => request<{ plans: Plan[]; trialDays: number; devBilling: boolean }>('GET', '/subscription/plans'),

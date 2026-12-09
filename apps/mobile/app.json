@@ -2,19 +2,19 @@
   "expo": {
     "name": "말씀암송",
     "slug": "bible-memory",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "biblememory",
     "userInterfaceStyle": "light",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.example.biblememory"
+      "bundleIdentifier": "com.malsseumamsong.app"
     },
     "android": {
-      "package": "com.example.biblememory",
+      "package": "com.malsseumamsong.app",
       "adaptiveIcon": {
-        "backgroundColor": "#F6F1E7",
+        "backgroundColor": "#1F3A6E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"

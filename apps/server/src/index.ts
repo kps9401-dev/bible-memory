@@ -20,16 +20,22 @@ if (production && devBilling) {
 }
 
 const db = openDb(dbPath);
-const service = new Service(db, Date.now, { devBilling });
+// 스토어 결제를 붙이기 전까지는 모든 기능을 무료로 연다 (fly.toml FREE_ACCESS=1)
+const freeAccess = process.env.FREE_ACCESS === '1';
+const service = new Service(db, Date.now, { devBilling, freeAccess });
 // 웹 앱 빌드(npm run web:build)가 있으면 같은 주소에서 함께 제공
 const webDir = process.env.WEB_DIR ?? resolve(__dirname, '../../mobile/dist');
 const hasWeb = existsSync(join(webDir, 'index.html'));
-const server = createServer(createApp(service, { trustProxy: production, webDir: hasWeb ? webDir : undefined }));
+const server = createServer(createApp(service, {
+    trustProxy: production,
+    webDir: hasWeb ? webDir : undefined,
+    contact: { email: process.env.CONTACT_EMAIL, operator: process.env.OPERATOR_NAME },
+  }),);
 const wss = attachBattleSocket(server, service, new BattleManager(service));
 
 server.listen(port, () => {
   console.log(
-    `성경 암송 서버 실행 중: port ${port} (DB: ${dbPath}, ${production ? '운영' : '개발'} 모드${devBilling ? ', 개발용 결제 켜짐' : ''})`,
+    `성경 암송 서버 실행 중: port ${port} (DB: ${dbPath}, ${production ? '운영' : '개발'} 모드${devBilling ? ', 개발용 결제 켜짐' : ''}${freeAccess ? ', 전체 무료' : ''})`,
   );
   if (!production) {
     // 같은 와이파이의 휴대폰에서 접속할 주소 안내

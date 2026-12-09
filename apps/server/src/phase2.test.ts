@@ -420,3 +420,47 @@ test('음성 암송 인증: 인식 결과(현대 표기)로 통과, 너무 빠�
   clock.advance(300);
   assert.equal(svc.submitAttempt(uid, b.attemptId, b.verse.text).result, 'suspicious');
 });
+
+test('회원 탈퇴: 계정과 기록을 모두 지우고, 이메일 계정은 비밀번호를 확인한다', () => {
+  const { svc, db, player } = setup();
+  const a = player('탈퇴자');
+  const b = player('상대');
+  svc.startBattle('random', 1, [
+    { userId: a.id, team: 'A' },
+    { userId: b.id, team: 'B' },
+  ]);
+  db.prepare('INSERT INTO points_ledger (user_id, amount, reason, created_at) VALUES (?, 10, ?, 0)').run(a.id, 'test');
+  svc.linkAccount(a.id, 'bye@example.com', 'password123');
+
+  assert.throws(() => svc.deleteAccount(a.id, 'wrong-pass'), (e: ApiError) => e.status === 401);
+  const kicked: number[] = [];
+  svc.onSessionRevoked((id) => kicked.push(id));
+  assert.deepEqual(svc.deleteAccount(a.id, 'password123'), { ok: true });
+
+  assert.deepEqual(kicked, [a.id]);
+  assert.throws(() => svc.authenticate(a.token), (e: ApiError) => e.status === 401);
+  for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players']) {
+    const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(a.id) as { n: number };
+    assert.equal(row.n, 0, table);
+  }
+  // 상대방 계정과 기록은 그대로, 같은 이메일·닉네임으로 다시 가입할 수 있다
+  assert.equal(svc.me(b.id).nickname, '상대');
+  const again = svc.register('탈퇴자').user.id;
+  assert.equal(svc.linkAccount(again, 'bye@example.com', 'password123').email, 'bye@example.com');
+
+  // 이메일을 연결하지 않은 계정은 비밀번호 없이 지울 수 있다
+  const c = player('닉네임만');
+  assert.deepEqual(svc.deleteAccount(c.id, undefined), { ok: true });
+});
+
+test('전체 무료 개방: 체험이 끝나도 모든 기능을 쓸 수 있다', () => {
+  const db = openDb(':memory:');
+  let t = Date.UTC(2026, 10, 30, 1, 0, 0);
+  const svc = new Service(db, () => t, { freeAccess: true });
+  const { user } = svc.register('무료');
+  t += 40 * DAY;
+  const sub = svc.me(user.id).subscription;
+  assert.equal(sub.status, 'free');
+  assert.equal(sub.active, true);
+  assert.equal(svc.isEntitled(user.id), true);
+});

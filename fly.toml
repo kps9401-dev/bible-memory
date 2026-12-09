@@ -9,6 +9,8 @@ primary_region = "nrt" # 도쿄 (한국에서 가장 가까운 지역)
   NODE_ENV = "production"
   PORT = "8080"
   DB_PATH = "/data/bible-memory.db"
+  # Google Play 결제를 붙이기 전 첫 출시: 모든 기능 무료 (구독 화면도 숨김)
+  FREE_ACCESS = "1"
 
 # SQLite DB를 저장할 디스크 (fly volumes create bm_data --region nrt --size 1)
 [[mounts]]

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { accountDeletionPage, privacyPage } from './pages';
 import { ApiError, type Service } from './service';
 
 type Handler = (req: Request, userId: number) => unknown;
@@ -12,6 +13,8 @@ export interface AppOptions {
   authRateLimit?: { max: number; windowMs: number };
   /** 웹 앱 빌드 폴더 (apps/mobile/dist). 있으면 같은 주소에서 웹 앱도 제공 */
   webDir?: string;
+  /** 개인정보처리방침·계정 삭제 안내 페이지에 표시할 문의처 */
+  contact?: { email?: string; operator?: string };
 }
 
 export function createApp(service: Service, options: AppOptions = {}) {
@@ -76,6 +79,7 @@ export function createApp(service: Service, options: AppOptions = {}) {
   app.post('/api/auth/login', limitAuth, (req, res) => {
     res.json(service.login(req.body?.email, req.body?.password));
   });
+  app.post('/api/account/delete', limitAuth, authed((req, uid) => service.deleteAccount(uid, req.body?.password)));
 
   // 2단계: 구독
   app.get('/api/subscription/plans', (_req, res) => {
@@ -85,6 +89,15 @@ export function createApp(service: Service, options: AppOptions = {}) {
 
   // 2단계: 대결 기록 (실시간 대결은 /ws WebSocket)
   app.get('/api/battles', authed((_req, uid) => service.battleHistory(uid)));
+
+  // 스토어 등록용 공개 페이지
+  const contact = options.contact ?? {};
+  app.get('/privacy', (_req, res) => {
+    res.type('html').send(privacyPage(contact.email, contact.operator));
+  });
+  app.get('/account-deletion', (_req, res) => {
+    res.type('html').send(accountDeletionPage(contact.email, contact.operator));
+  });
 
   // 웹 앱 (아이패드·PC 브라우저에서 같은 주소로 열기)
   const webDir = options.webDir;

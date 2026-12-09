@@ -56,6 +56,8 @@ interface UserRow {
 export interface ServiceOptions {
   /** 개발용 결제(실제 결제 없이 구독 활성화) 허용 여부 */
   devBilling?: boolean;
+  /** 모든 기능 무료 개방 (스토어 결제를 붙이기 전 첫 출시). 켜면 구독 없이 모두 쓸 수 있다 */
+  freeAccess?: boolean;
 }
 
 export type Team = 'A' | 'B';
@@ -571,6 +573,30 @@ export class Service {
     return { token, user: this.me(u.id) };
   }
 
+  /**
+   * 회원 탈퇴: 계정과 모든 기록(진도·시도·승급 시험·포인트·대결 참가 기록)을 지운다.
+   * 이메일이 연결된 계정은 비밀번호를 다시 확인한다. 열려 있는 대결 연결도 끊는다.
+   */
+  deleteAccount(userId: number, password: unknown) {
+    const u = this.user(userId);
+    if (u.password_hash && (typeof password !== 'string' || !verifyPassword(password, u.password_hash))) {
+      throw new ApiError(401, '비밀번호가 올바르지 않습니다.');
+    }
+    this.db.exec('BEGIN');
+    try {
+      for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players']) {
+        this.db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
+      }
+      this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+      this.db.exec('COMMIT');
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+    for (const listener of this.revokeListeners) listener(userId);
+    return { ok: true };
+  }
+
   // ---------- 2단계: 구독 (30일 무료 체험) ----------
 
   private subscription(u: UserRow) {
@@ -578,6 +604,9 @@ export class Service {
     const trialEndsAt = u.created_at + SUBSCRIPTION.trialDays * DAY_MS;
     const paid = (u.subscription_until ?? 0) > now;
     const trial = now < trialEndsAt;
+    if (this.options.freeAccess && !paid) {
+      return { status: 'free', active: true, trialEndsAt, trialDaysLeft: 0, until: null, plan: null } as const;
+    }
     return {
       status: paid ? 'active' : trial ? 'trial' : 'expired',
       active: paid || trial,

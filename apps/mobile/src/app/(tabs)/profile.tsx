@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { Linking, Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION, MODE_LABEL, PASS_THRESHOLD, POINTS, REVIEW_INTERVALS_DAYS } from '@bm/core';
 import { ServerSettings } from '@/components/server-settings';
 import { Body, Button, Card, Label, Screen, Title } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, getApiUrl } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
+
+/** 스토어 출시용 빌드에서는 테스트용 서버 주소 설정을 숨긴다 (eas.json production 프로필) */
+const RELEASE_BUILD = process.env.EXPO_PUBLIC_RELEASE === '1';
 
 export default function Profile() {
   const me = useMe();
@@ -16,6 +19,10 @@ export default function Profile() {
   const [password, setPassword] = useState('');
   const [linkMsg, setLinkMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteMsg, setDeleteMsg] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const sub = me.subscription;
 
   const link = async () => {
@@ -29,6 +36,18 @@ export default function Profile() {
       setLinkMsg((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    setDeleteBusy(true);
+    setDeleteMsg(null);
+    try {
+      await api.deleteAccount(me.email ? deletePassword : undefined);
+      await signOut();
+    } catch (e) {
+      setDeleteMsg((e as Error).message);
+      setDeleteBusy(false);
     }
   };
 
@@ -47,21 +66,23 @@ export default function Profile() {
         </View>
       </Card>
 
-      <Card>
-        <Label>구독</Label>
-        <Body style={{ marginBottom: space(3) }}>
-          {sub.status === 'active'
-            ? `구독 중 (${sub.plan === 'yearly' ? '연간' : '월간'}) · ${new Date(sub.until!).toLocaleDateString('ko-KR')}까지`
-            : sub.status === 'trial'
-              ? `무료 체험 중 · ${sub.trialDaysLeft}일 남음`
-              : '무료 체험이 끝났어요'}
-        </Body>
-        <Button
-          title={sub.status === 'active' ? '구독 관리' : '구독 안내 보기'}
-          kind={sub.status === 'active' ? 'ghost' : 'gold'}
-          onPress={() => router.push('/subscribe')}
-        />
-      </Card>
+      {sub.status === 'free' ? null : (
+        <Card>
+          <Label>구독</Label>
+          <Body style={{ marginBottom: space(3) }}>
+            {sub.status === 'active'
+              ? `구독 중 (${sub.plan === 'yearly' ? '연간' : '월간'}) · ${new Date(sub.until!).toLocaleDateString('ko-KR')}까지`
+              : sub.status === 'trial'
+                ? `무료 체험 중 · ${sub.trialDaysLeft}일 남음`
+                : '무료 체험이 끝났어요'}
+          </Body>
+          <Button
+            title={sub.status === 'active' ? '구독 관리' : '구독 안내 보기'}
+            kind={sub.status === 'active' ? 'ghost' : 'gold'}
+            onPress={() => router.push('/subscribe')}
+          />
+        </Card>
+      )}
 
       <Card>
         <Label>포인트 규칙</Label>
@@ -138,13 +159,64 @@ export default function Profile() {
       </Card>
 
       <Card>
-        <Label>⚙️ 테스트 설정 · 서버 주소</Label>
-        <Body style={{ color: colors.danger, fontSize: 13, marginBottom: space(3) }}>
-          서버를 바꾸면 로그아웃돼요. 계정은 서버마다 따로예요.
+        <Label>회원 탈퇴</Label>
+        <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
+          계정과 레벨·포인트·암송 기록·대결 기록이 모두 바로 지워지고 되돌릴 수 없어요.
         </Body>
-        <ServerSettings onChanged={signOut} />
+        {deleting ? (
+          <View style={{ gap: space(2) }}>
+            {me.email ? (
+              <TextInput
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+                placeholder="비밀번호 확인"
+                placeholderTextColor={colors.muted}
+                secureTextEntry
+                style={inputStyle}
+                testID="delete-password"
+              />
+            ) : null}
+            {deleteMsg ? <Body style={{ color: colors.danger }}>{deleteMsg}</Body> : null}
+            <Button
+              title="계정 영구 삭제"
+              kind="danger"
+              onPress={deleteAccount}
+              loading={deleteBusy}
+              disabled={!!me.email && !deletePassword}
+              testID="delete-confirm"
+            />
+            <Button
+              title="취소"
+              kind="ghost"
+              onPress={() => {
+                setDeleting(false);
+                setDeletePassword('');
+                setDeleteMsg(null);
+              }}
+            />
+          </View>
+        ) : (
+          <Button title="회원 탈퇴" kind="ghost" onPress={() => setDeleting(true)} testID="delete-account" />
+        )}
       </Card>
 
+      {RELEASE_BUILD ? null : (
+        <Card>
+          <Label>⚙️ 테스트 설정 · 서버 주소</Label>
+          <Body style={{ color: colors.danger, fontSize: 13, marginBottom: space(3) }}>
+            서버를 바꾸면 로그아웃돼요. 계정은 서버마다 따로예요.
+          </Body>
+          <ServerSettings onChanged={signOut} />
+        </Card>
+      )}
+
+      <Text
+        onPress={() => Linking.openURL(`${getApiUrl()}/privacy`)}
+        style={{ textAlign: 'center', color: colors.inkSoft, fontSize: 13, textDecorationLine: 'underline', marginTop: space(2) }}
+        testID="privacy-link"
+      >
+        개인정보처리방침
+      </Text>
       <Text style={{ textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: space(2) }}>
         {BIBLE_ATTRIBUTION}
       </Text>
