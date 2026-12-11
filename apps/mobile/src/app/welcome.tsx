@@ -43,7 +43,7 @@ export default function Welcome() {
       <Screen edges={['top', 'bottom']}>
         <View style={styles.hero}>
           <Text style={styles.logo}>📖</Text>
-          <Text style={styles.title}>말씀암송</Text>
+          <Text style={styles.title}>MEMORA</Text>
           <Text style={styles.tagline}>레벨을 올리며 말씀을 마음에 새기세요</Text>
         </View>
 

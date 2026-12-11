@@ -221,7 +221,7 @@ export default function BattleMatch() {
           <Button
             title="코드 공유하기"
             kind="secondary"
-            onPress={() => Share.share({ message: `말씀암송 대결방 코드: ${room.code}` }).catch(() => undefined)}
+            onPress={() => Share.share({ message: `MEMORA 대결방 코드: ${room.code}` }).catch(() => undefined)}
           />
         </Card>
         <View style={{ flexDirection: 'row', gap: space(3) }}>

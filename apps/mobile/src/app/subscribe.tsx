@@ -46,7 +46,7 @@ export default function Subscribe() {
 
   return (
     <Screen edges={[]}>
-      <Title sub="모든 레벨·대결·랭킹을 제한 없이">말씀암송 구독</Title>
+      <Title sub="모든 레벨·대결·랭킹을 제한 없이">MEMORA 구독</Title>
 
       <Card style={{ backgroundColor: sub.status === 'expired' ? colors.dangerSoft : colors.primarySoft }}>
         <Text style={styles.status} testID="sub-status">
