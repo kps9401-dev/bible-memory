@@ -83,6 +83,15 @@ export default function VerseDetail() {
         </View>
       </Card>
 
+      <Button
+        testID="explain"
+        title="📖 이 구절은 어떤 뜻일까요?"
+        sub="배경 · 의미 · 묵상"
+        kind="ghost"
+        style={{ marginBottom: space(3) }}
+        onPress={() => router.push({ pathname: '/explain', params: { verseId: verse.id } })}
+      />
+
       {verse.status === 'due' ? (
         <Card style={{ borderColor: colors.danger }}>
           <Label style={{ color: colors.danger }}>복습할 때예요!</Label>

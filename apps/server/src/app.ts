@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { getExplanation } from '@bm/core/src/explanations';
 import { accountDeletionPage, privacyPage } from './pages';
 import { ApiError, type Service } from './service';
 
@@ -57,6 +58,14 @@ export function createApp(service: Service, options: AppOptions = {}) {
 
   app.get('/api/me', authed((_req, uid) => service.me(uid)));
   app.get('/api/verses', authed((_req, uid) => service.verses(uid)));
+  app.get(
+    '/api/verses/:id/explanation',
+    authed((req) => {
+      const e = getExplanation(String(req.params.id));
+      if (!e) throw new ApiError(404, '이 구절의 설명은 아직 준비 중이에요.');
+      return e;
+    }),
+  );
   app.get('/api/reviews/due', authed((_req, uid) => service.dueReviews(uid)));
 
   app.post('/api/attempts', authed((req, uid) => service.startAttempt(uid, req.body ?? {})));
