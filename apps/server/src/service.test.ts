@@ -266,3 +266,33 @@ test('웹 앱 함께 제공: 첫 화면·앱 안 경로는 index.html, API는 �
     server.close();
   }
 });
+
+test('구절 설명: 모든 구절에 배경·의미·묵상이 있고 API로 받을 수 있다', async () => {
+  const { getExplanation } = await import('@bm/core/src/explanations');
+  for (const v of VERSES) {
+    const e = getExplanation(v.id);
+    assert.ok(e, `${v.id} 설명 없음`);
+    assert.ok(e.background.length > 15 && e.meaning.length > 40 && e.reflection.length > 20, `${v.id} 내용 부족`);
+  }
+
+  const { svc } = setup();
+  const { token } = svc.register('바나바');
+  const server = createApp(svc).listen(0);
+  try {
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const ok = await fetch(`${base}/api/verses/${encodeURIComponent('요3:16')}/explanation`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(ok.status, 200);
+    const body = await ok.json();
+    assert.equal(body.ref, '요한복음 3:16');
+    assert.ok(body.notice);
+
+    const missing = await fetch(`${base}/api/verses/nope/explanation`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(missing.status, 404);
+    const noAuth = await fetch(`${base}/api/verses/${encodeURIComponent('요3:16')}/explanation`);
+    assert.equal(noAuth.status, 401);
+  } finally {
+    server.close();
+  }
+});

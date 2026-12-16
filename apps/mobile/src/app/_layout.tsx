@@ -38,6 +38,7 @@ function RootStack() {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="verse/[id]" options={{ title: '구절' }} />
+        <Stack.Screen name="explain" options={{ title: '구절 설명', presentation: 'modal' }} />
         <Stack.Screen name="drill" options={{ title: '암송', gestureEnabled: false }} />
         <Stack.Screen name="review" options={{ title: '오늘의 복습' }} />
         <Stack.Screen name="promotion" options={{ title: '승급 시험', gestureEnabled: false }} />

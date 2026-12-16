@@ -184,6 +184,16 @@ export interface Subscription {
   plan: string | null;
 }
 
+/** 구절 설명 (서버에 미리 써 둔 해설) */
+export interface Explanation {
+  verseId: string;
+  ref: string;
+  background: string;
+  meaning: string;
+  reflection: string;
+  notice: string;
+}
+
 export interface Plan {
   id: 'monthly' | 'yearly';
   label: string;
@@ -283,6 +293,8 @@ export const api = {
   register: (nickname: string) => request<{ token: string; user: Me }>('POST', '/auth/register', { nickname }),
   me: () => request<Me>('GET', '/me'),
   verses: () => request<VerseItem[]>('GET', '/verses'),
+  explanation: (verseId: string) =>
+    request<Explanation>('GET', `/verses/${encodeURIComponent(verseId)}/explanation`),
   startAttempt: (verseId: string, mode: DrillMode, purpose: Purpose, testId?: number) =>
     request<AttemptStart>('POST', '/attempts', { verseId, mode, purpose, testId }),
   submit: (attemptId: number, answer: string | string[]) =>
