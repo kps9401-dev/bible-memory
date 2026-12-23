@@ -43,6 +43,9 @@ function RootStack() {
         <Stack.Screen name="review" options={{ title: '오늘의 복습' }} />
         <Stack.Screen name="promotion" options={{ title: '승급 시험', gestureEnabled: false }} />
         <Stack.Screen name="battle-match" options={{ title: '대결', gestureEnabled: false }} />
+        <Stack.Screen name="quiz-play" options={{ title: '성경퀴즈', gestureEnabled: false }} />
+        <Stack.Screen name="quiz-ranking" options={{ title: '퀴즈왕 순위' }} />
+        <Stack.Screen name="quiz-battle" options={{ title: '퀴즈 대결' }} />
         <Stack.Screen name="subscribe" options={{ title: '구독', presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>

@@ -1,5 +1,6 @@
-// 실시간 암송 대결 엔진: 랜덤 1:1 매칭, 방(1:1 · 2:2 · 3:3), 라운드 진행, 몰수패 처리
-import { BATTLE, VERSES, grade, timeLimitSec, tooFast, type Verse } from '@bm/core';
+// 실시간 대결 엔진 (암송 · 성경퀴즈): 랜덤 1:1 매칭, 방(1:1 · 2:2 · 3:3), 라운드 진행, 몰수패 처리
+import { BATTLE, QUIZ_BATTLE, VERSES, grade, timeLimitSec, tooFast } from '@bm/core';
+import type { QuizService } from './quiz';
 import { ApiError, type Service, type Team } from './service';
 
 export interface Conn {
@@ -23,6 +24,66 @@ interface Profile {
   rating: number;
 }
 
+/** 한 라운드의 문제 */
+interface BattleQuestion {
+  id: string;
+  timeLimitSec: number;
+  /** round.start에 실어 보낼 내용 */
+  payload: object;
+  judge: (userId: number, answer: unknown, timeMs: number) => { passed: boolean; accuracy: number; suspicious: boolean };
+  /** 라운드가 끝난 뒤 공개할 정답 */
+  answer: object;
+}
+
+/** 대결 종목. 매칭·방·라운드 진행은 엔진이 맡고, 문제와 정산만 종목마다 다르다. */
+export interface BattleGame {
+  roundsToWin: number;
+  maxRounds: number;
+  intermissionMs: number;
+  profile: (userId: number) => Profile;
+  start: Service['startBattle'];
+  finish: Service['finishBattle'];
+  question: (minLevel: number, used: Set<string>, random: () => number) => BattleQuestion;
+}
+
+/** 암송 대결: 같은 구절의 첫 글자 입력 */
+function verseGame(service: Service, checkSpeed: boolean): BattleGame {
+  return {
+    ...BATTLE,
+    profile: (id) => service.battleProfile(id),
+    start: (...a) => service.startBattle(...a),
+    finish: (...a) => service.finishBattle(...a),
+    question: (minLevel, used, random) => {
+      let pool = VERSES.filter((v) => v.tier <= minLevel && !used.has(v.id));
+      if (pool.length === 0) pool = VERSES.filter((v) => v.tier <= minLevel);
+      const verse = pool[Math.floor(random() * pool.length)];
+      return {
+        id: verse.id,
+        timeLimitSec: timeLimitSec(BATTLE.mode, verse.text, minLevel),
+        payload: { mode: BATTLE.mode, verse: { id: verse.id, ref: verse.ref, text: verse.text, tier: verse.tier } },
+        judge: (_userId, answer, timeMs) => {
+          const input = Array.isArray(answer) ? answer.map(String) : typeof answer === 'string' ? answer : '';
+          const g = grade(BATTLE.mode, verse.text, input);
+          const suspicious = checkSpeed && g.passed && tooFast(BATTLE.mode, verse.text, timeMs);
+          return { passed: g.passed, accuracy: g.accuracy, suspicious };
+        },
+        answer: { ref: verse.ref, text: verse.text },
+      };
+    },
+  };
+}
+
+/** 성경퀴즈 대결: 같은 4지선다 문제를 먼저 맞히기. 틀리면 그 문제는 다시 답할 수 없다. */
+export function quizGame(quiz: QuizService): BattleGame {
+  return {
+    ...QUIZ_BATTLE,
+    profile: (id) => quiz.battleProfile(id),
+    start: (...a) => quiz.startBattle(...a),
+    finish: (...a) => quiz.finishBattle(...a),
+    question: (...a) => quiz.battleQuestion(...a),
+  };
+}
+
 interface Room {
   code: string;
   teamSize: number;
@@ -38,7 +99,7 @@ interface Submission {
 
 interface Round {
   n: number;
-  verse: Verse;
+  question: BattleQuestion;
   startedAt: number;
   deadlineAt: number;
   submissions: Map<number, Submission>;
@@ -68,13 +129,14 @@ export class BattleManager {
   private rooms = new Map<string, Room>();
   private userRoom = new Map<number, string>();
   private userMatch = new Map<number, Match>();
-  private opts: Required<Omit<BattleOptions, 'roundTimeMs'>> & { roundTimeMs?: number };
+  private game: BattleGame;
+  private opts: Required<Omit<BattleOptions, 'roundTimeMs' | 'checkSpeed'>> & { roundTimeMs?: number };
 
-  constructor(private service: Service, options: BattleOptions = {}) {
+  constructor(service: Service, options: BattleOptions = {}, game?: BattleGame) {
+    this.game = game ?? verseGame(service, options.checkSpeed ?? true);
     this.opts = {
-      intermissionMs: options.intermissionMs ?? BATTLE.intermissionMs,
+      intermissionMs: options.intermissionMs ?? this.game.intermissionMs,
       roundTimeMs: options.roundTimeMs,
-      checkSpeed: options.checkSpeed ?? true,
       random: options.random ?? Math.random,
     };
   }
@@ -161,7 +223,7 @@ export class BattleManager {
 
   private joinQueue(userId: number) {
     this.busy(userId);
-    const profile = this.service.battleProfile(userId);
+    const profile = this.game.profile(userId);
     this.queue.push({ profile, joinedAt: Date.now() });
     this.send(userId, { t: 'queue.waiting', rating: profile.rating });
     this.tryMatch();
@@ -199,7 +261,7 @@ export class BattleManager {
   private createRoom(userId: number, teamSize: number) {
     if (!(BATTLE.teamSizes as readonly number[]).includes(teamSize)) throw new ApiError(400, '팀 인원은 1~3명이에요.');
     this.busy(userId);
-    const profile = this.service.battleProfile(userId);
+    const profile = this.game.profile(userId);
     let code: string;
     do {
       code = String(Math.floor(100000 + this.opts.random() * 900000));
@@ -215,7 +277,7 @@ export class BattleManager {
     if (!room) throw new ApiError(404, '방을 찾을 수 없어요. 코드를 확인해 주세요.');
     this.busy(userId);
     if (room.players.size >= room.teamSize * 2) throw new ApiError(409, '방이 가득 찼어요.');
-    const profile = this.service.battleProfile(userId);
+    const profile = this.game.profile(userId);
     const countA = [...room.players.values()].filter((p) => p.team === 'A').length;
     room.players.set(userId, { profile, team: countA < room.teamSize ? 'A' : 'B' });
     this.userRoom.set(userId, room.code);
@@ -284,7 +346,7 @@ export class BattleManager {
   private startMatch(kind: 'random' | 'room', teamSize: number, players: { profile: Profile; team: Team }[]) {
     let battle: { battleId: number; stake: number };
     try {
-      battle = this.service.startBattle(
+      battle = this.game.start(
         kind,
         teamSize,
         players.map((p) => ({ userId: p.profile.id, team: p.team })),
@@ -314,8 +376,8 @@ export class BattleManager {
       kind,
       teamSize,
       stake: match.stake,
-      roundsToWin: BATTLE.roundsToWin,
-      maxRounds: BATTLE.maxRounds,
+      roundsToWin: this.game.roundsToWin,
+      maxRounds: this.game.maxRounds,
       players: players.map((p) => ({ ...p.profile, team: p.team })),
     });
     match.nextTimer = setTimeout(() => this.startRound(match), this.opts.intermissionMs);
@@ -325,23 +387,17 @@ export class BattleManager {
     for (const id of match.players.keys()) this.send(id, msg);
   }
 
-  private pickVerse(match: Match): Verse {
-    let pool = VERSES.filter((v) => v.tier <= match.minLevel && !match.used.has(v.id));
-    if (pool.length === 0) pool = VERSES.filter((v) => v.tier <= match.minLevel);
-    return pool[Math.floor(this.opts.random() * pool.length)];
-  }
-
   private startRound(match: Match) {
     if (match.ended) return;
     match.nextTimer = null;
-    const verse = this.pickVerse(match);
-    match.used.add(verse.id);
+    const question = this.game.question(match.minLevel, match.used, this.opts.random);
+    match.used.add(question.id);
     const n = (match.round?.n ?? 0) + 1;
-    const limitMs = this.opts.roundTimeMs ?? timeLimitSec(BATTLE.mode, verse.text, match.minLevel) * 1000;
+    const limitMs = this.opts.roundTimeMs ?? question.timeLimitSec * 1000;
     const now = Date.now();
     const round: Round = {
       n,
-      verse,
+      question,
       startedAt: now,
       deadlineAt: now + limitMs,
       submissions: new Map(),
@@ -355,8 +411,7 @@ export class BattleManager {
     this.broadcast(match, {
       t: 'round.start',
       round: n,
-      mode: BATTLE.mode,
-      verse: { id: verse.id, ref: verse.ref, text: verse.text, tier: verse.tier },
+      ...question.payload,
       timeLimitSec: Math.round(limitMs / 1000),
       deadlineAt: round.deadlineAt,
       serverNow: now,
@@ -380,10 +435,8 @@ export class BattleManager {
     if (round.submissions.has(userId)) throw new ApiError(409, '이번 라운드는 이미 제출했어요.');
     const now = Date.now();
     const timeMs = now - round.startedAt;
-    const input = Array.isArray(answer) ? answer.map(String) : typeof answer === 'string' ? answer : '';
-    const g = grade(BATTLE.mode, round.verse.text, input);
+    const { suspicious, ...g } = round.question.judge(userId, answer, timeMs);
     const late = now > round.deadlineAt + GRACE_MS;
-    const suspicious = this.opts.checkSpeed && g.passed && tooFast(BATTLE.mode, round.verse.text, timeMs);
     const sub = { passed: g.passed && !late && !suspicious, accuracy: g.accuracy, timeMs };
     round.submissions.set(userId, sub);
     this.broadcast(match, { t: 'round.submitted', userId, passed: sub.passed, timeMs, suspicious });
@@ -416,7 +469,7 @@ export class BattleManager {
       round: round.n,
       winner,
       score: match.score,
-      answer: { ref: round.verse.ref, text: round.verse.text },
+      answer: round.question.answer,
       results: [...match.players.entries()].map(([id, p]) => {
         const s = round.submissions.get(id);
         return {
@@ -432,7 +485,7 @@ export class BattleManager {
     });
 
     const done =
-      match.score.A >= BATTLE.roundsToWin || match.score.B >= BATTLE.roundsToWin || round.n >= BATTLE.maxRounds;
+      match.score.A >= this.game.roundsToWin || match.score.B >= this.game.roundsToWin || round.n >= this.game.maxRounds;
     if (done) {
       const w = match.score.A === match.score.B ? null : match.score.A > match.score.B ? 'A' : 'B';
       this.endMatch(match, w, 'completed');
@@ -469,7 +522,7 @@ export class BattleManager {
     if (match.round) clearTimeout(match.round.timer);
     if (match.nextTimer) clearTimeout(match.nextTimer);
     const forfeited = [...match.players.entries()].filter(([, p]) => p.forfeited).map(([id]) => id);
-    const results = this.service.finishBattle(match.id, winner, match.score, reason, forfeited);
+    const results = this.game.finish(match.id, winner, match.score, reason, forfeited);
     const msg = {
       t: 'match.end',
       matchId: match.id,

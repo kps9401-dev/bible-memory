@@ -122,6 +122,17 @@ export default function Home() {
         </Pressable>
       ) : null}
 
+      {/* 성경퀴즈 */}
+      <Pressable onPress={() => router.push('/quiz')} testID="home-quiz">
+        <Card style={styles.rowCard}>
+          <Text style={styles.cardIcon}>💡</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>성경퀴즈</Text>
+            <Body style={{ color: colors.inkSoft }}>매일 새로운 오늘의 퀴즈를 풀고 퀴즈왕에 도전하세요!</Body>
+          </View>
+        </Card>
+      </Pressable>
+
       {/* 게임 모드 */}
       <Pressable onPress={() => router.push('/battle')}>
         <Card style={[styles.rowCard, !me.gameUnlocked && { opacity: 0.7 }]}>

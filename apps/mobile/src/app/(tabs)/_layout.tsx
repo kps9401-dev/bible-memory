@@ -26,6 +26,7 @@ export default function TabLayout() {
       }}>
       <Tabs.Screen name="index" options={{ title: '홈', tabBarIcon: icon('🏠') }} />
       <Tabs.Screen name="train" options={{ title: '자기수련', tabBarIcon: icon('📖') }} />
+      <Tabs.Screen name="quiz" options={{ title: '성경퀴즈', tabBarIcon: icon('💡') }} />
       <Tabs.Screen name="battle" options={{ title: '대결', tabBarIcon: icon('⚔️') }} />
       <Tabs.Screen name="ranking" options={{ title: '랭킹', tabBarIcon: icon('🏆') }} />
       <Tabs.Screen name="profile" options={{ title: '내 정보', tabBarIcon: icon('👤') }} />

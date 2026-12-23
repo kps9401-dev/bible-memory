@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createApp } from './app';
-import { BattleManager } from './battle';
+import { BattleManager, quizGame } from './battle';
 import { openDb } from './db';
 import { Service } from './service';
 import { attachBattleSocket } from './ws';
@@ -31,7 +31,7 @@ const server = createServer(createApp(service, {
     webDir: hasWeb ? webDir : undefined,
     contact: { email: process.env.CONTACT_EMAIL, operator: process.env.OPERATOR_NAME },
   }),);
-const wss = attachBattleSocket(server, service, new BattleManager(service));
+const wss = attachBattleSocket(server, service, new BattleManager(service), new BattleManager(service, {}, quizGame(service.quiz)));
 
 server.listen(port, () => {
   console.log(

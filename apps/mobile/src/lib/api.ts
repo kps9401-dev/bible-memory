@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import type { DrillMode } from '@bm/core';
+import type { DrillMode, QuizCategory, QuizDifficulty, QuizKind, QuizType } from '@bm/core';
 
 /**
  * 서버 주소
@@ -287,6 +287,92 @@ export interface Leaderboard {
   me: LeaderboardEntry;
 }
 
+// ---------- 성경퀴즈 ----------
+
+export interface QuizLevelInfo {
+  level: number;
+  title: string;
+  levelScore: number;
+  next: { level: number; title: string; score: number } | null;
+}
+
+export interface QuizSummary extends QuizLevelInfo {
+  score: number;
+  rank: number | null;
+  rating: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  answered: number;
+  correct: number;
+  solved: number;
+  total: number;
+  wrongNotes: number;
+  daily: { status: 'new' | 'playing' | 'done'; correct: number; score: number; total: number };
+  /** 최근 7일 1위 */
+  king: { id: number; nickname: string; score: number } | null;
+  categories: { id: QuizCategory; label: string; icon: string; total: number; solved: number }[];
+}
+
+export interface QuizQuestion {
+  n: number;
+  total: number;
+  type: QuizType;
+  difficulty: QuizDifficulty;
+  category: QuizCategory;
+  question: string;
+  choices: string[];
+  timeLimitSec: number;
+  deadlineAt: number;
+  serverNow: number;
+}
+
+/** 답한 뒤에 받는 정답과 근거 구절 */
+export interface QuizReveal {
+  answer: string;
+  ref: string | null;
+  text: string | null;
+  note: string | null;
+  memorizeId: string | null;
+}
+
+export interface QuizResult {
+  kind: QuizKind;
+  total: number;
+  correct: number;
+  score: number;
+  bonus: number;
+  me: QuizSummary;
+}
+
+export type QuizNext =
+  | { done: false; question: QuizQuestion; correct: number; score: number }
+  | { done: true; result: QuizResult };
+
+export interface QuizAnswer extends QuizReveal {
+  outcome: 'correct' | 'wrong' | 'timeout' | 'left_screen';
+  points: number;
+  answerIndex: number;
+  levelUp: QuizLevelInfo | null;
+  result: QuizResult | null;
+}
+
+export type QuizPeriod = 'week' | 'all' | 'battle';
+
+export interface QuizLeaderboardEntry {
+  rank: number | null;
+  id: number;
+  nickname: string;
+  level: number;
+  score: number;
+}
+
+export interface QuizLeaderboard {
+  period: QuizPeriod;
+  entries: QuizLeaderboardEntry[];
+  me: QuizLeaderboardEntry;
+}
+
 // ---------- 호출 ----------
 
 export const api = {
@@ -312,6 +398,14 @@ export const api = {
   purchase: (planId: Plan['id'], provider: 'dev' | 'apple' | 'google', receipt?: string) =>
     request<Me>('POST', '/subscription/purchase', { planId, provider, receipt }),
   battles: () => request<BattleRecord[]>('GET', '/battles'),
+  quiz: () => request<QuizSummary>('GET', '/quiz'),
+  startQuiz: (kind: QuizKind, category?: string) =>
+    request<{ sessionId: number; kind: QuizKind; total: number }>('POST', '/quiz/sessions', { kind, category }),
+  nextQuiz: (sessionId: number) => request<QuizNext>('POST', `/quiz/sessions/${sessionId}/next`),
+  answerQuiz: (sessionId: number, n: number, choice: number | null, reason?: 'left_screen') =>
+    request<QuizAnswer>('POST', `/quiz/sessions/${sessionId}/answer`, { n, choice, reason }),
+  quizLeaderboard: (period: QuizPeriod) => request<QuizLeaderboard>('GET', `/quiz/leaderboard?period=${period}`),
+  quizBattles: () => request<Omit<BattleRecord, 'stake'>[]>('GET', '/quiz/battles'),
 };
 
 /** 구독이 필요해서 거절된 요청인지 */
