@@ -22,13 +22,11 @@ import {
   verseUnlocked,
   type DrillMode,
 } from '@bm/core';
-import type { DB } from './db';
+import { QUIZ_USER_TABLES, type DB } from './db';
+import { QuizService } from './quiz';
+import { ApiError, kstDate, type Team } from './shared';
 
-export class ApiError extends Error {
-  constructor(public status: number, message: string) {
-    super(message);
-  }
-}
+export { ApiError, type Team };
 
 export type Purpose = 'practice' | 'certify' | 'review' | 'promotion';
 const PURPOSES: Purpose[] = ['practice', 'certify', 'review', 'promotion'];
@@ -59,8 +57,6 @@ export interface ServiceOptions {
   /** 모든 기능 무료 개방 (스토어 결제를 붙이기 전 첫 출시). 켜면 구독 없이 모두 쓸 수 있다 */
   freeAccess?: boolean;
 }
-
-export type Team = 'A' | 'B';
 
 interface ProgressRow {
   verse_id: string;
@@ -97,17 +93,17 @@ export const SESSION_REVOKED_MESSAGE = '다른 기기에서 로그인되어 이 
 
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** 한국 시간 기준 날짜 문자열 (연속 출석 계산용) */
-function kstDate(ms: number): string {
-  return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
 export class Service {
+  /** 성경퀴즈 (암송과 점수·레벨·순위를 따로 관리) */
+  readonly quiz: QuizService;
+
   constructor(
     private db: DB,
     private now: () => number = Date.now,
     private options: ServiceOptions = {},
-  ) {}
+  ) {
+    this.quiz = new QuizService(db, now);
+  }
 
   /** 새 기기 로그인으로 기존 로그인이 해지될 때 알림 (열려 있는 대결 연결 끊기 등) */
   private revokeListeners = new Set<(userId: number) => void>();
@@ -574,7 +570,7 @@ export class Service {
   }
 
   /**
-   * 회원 탈퇴: 계정과 모든 기록(진도·시도·승급 시험·포인트·대결 참가 기록)을 지운다.
+   * 회원 탈퇴: 계정과 모든 기록(진도·시도·승급 시험·포인트·대결·성경퀴즈 기록)을 지운다.
    * 이메일이 연결된 계정은 비밀번호를 다시 확인한다. 열려 있는 대결 연결도 끊는다.
    */
   deleteAccount(userId: number, password: unknown) {
@@ -584,7 +580,7 @@ export class Service {
     }
     this.db.exec('BEGIN');
     try {
-      for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players']) {
+      for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players', ...QUIZ_USER_TABLES]) {
         this.db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
       }
       this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);

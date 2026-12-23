@@ -6,7 +6,7 @@
 //
 // 사용법: tsx apps/server/src/tools/move-login.ts <원래닉네임> <임시닉네임>
 // 운영 서버에서는 GitHub Actions의 "계정 복구" 작업이 이 도구를 실행한다.
-import { openDb } from '../db';
+import { QUIZ_USER_TABLES, openDb } from '../db';
 
 const [original, temp] = process.argv.slice(2);
 const valid = (s: string | undefined) => !!s && /^[\p{L}\p{N}_]{2,12}$/u.test(s);
@@ -34,7 +34,7 @@ try {
   // 이메일은 한 계정에만 연결될 수 있으므로 임시 계정에서 먼저 뗀 뒤 옮긴다
   db.prepare('UPDATE users SET email = NULL, password_hash = NULL WHERE id = ?').run(from.id);
   db.prepare('UPDATE users SET email = ?, password_hash = ? WHERE id = ?').run(from.email, from.password_hash, to.id);
-  for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger']) {
+  for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', ...QUIZ_USER_TABLES]) {
     db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(from.id);
   }
   db.prepare('DELETE FROM users WHERE id = ?').run(from.id);

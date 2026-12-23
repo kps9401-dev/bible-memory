@@ -1,12 +1,13 @@
 // 실시간 대결 화면: 대기열 → (방) → 라운드 진행 → 결과
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Share, StyleSheet, Text, View } from 'react-native';
-import { BATTLE } from '@bm/core';
+import { BATTLE, QUIZ_BATTLE } from '@bm/core';
 import { InitialsDrill, Timer, useCountdown } from '@/components/drill';
+import { Choices, DifficultyPill, QuizReveal } from '@/components/quiz';
 import { Body, Button, Card, Label, Loading, Pill, ProgressBar, Screen, TierBadge } from '@/components/ui';
 import { useStrictScreen } from '@/lib/anticheat';
-import { getToken, getWsUrl } from '@/lib/api';
+import { getToken, getWsUrl, type QuizQuestion } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
@@ -22,7 +23,10 @@ interface Player {
 
 interface RoundInfo {
   round: number;
-  verse: { id: string; ref: string; text: string; tier: number };
+  /** 암송 대결 */
+  verse?: { id: string; ref: string; text: string; tier: number };
+  /** 성경퀴즈 대결 */
+  quiz?: Pick<QuizQuestion, 'question' | 'choices' | 'difficulty' | 'category'>;
   timeLimitSec: number;
   deadlineAt: number;
   serverNow: number;
@@ -117,7 +121,15 @@ const REASON: Record<string, string> = {
 };
 
 export default function BattleMatch() {
-  const params = useLocalSearchParams<{ action: 'random' | 'create' | 'join'; teamSize?: string; code?: string; n?: string }>();
+  const params = useLocalSearchParams<{
+    action: 'random' | 'create' | 'join';
+    game?: 'quiz';
+    teamSize?: string;
+    code?: string;
+    n?: string;
+  }>();
+  const isQuiz = params.game === 'quiz';
+  const unit = isQuiz ? '점' : 'P';
   const me = useMe();
   const { refresh } = useAuth();
   const [s, dispatch] = useReducer(reducer, initial);
@@ -131,7 +143,7 @@ export default function BattleMatch() {
 
   // 접속 → 요청한 동작 실행. 화면을 나가면 연결을 끊는다(대결 중이면 몰수패).
   useEffect(() => {
-    const socket = new WebSocket(`${getWsUrl()}?token=${getToken() ?? ''}`);
+    const socket = new WebSocket(`${getWsUrl()}?token=${getToken() ?? ''}${params.game === 'quiz' ? '&game=quiz' : ''}`);
     ws.current = socket;
     socket.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));
@@ -150,7 +162,7 @@ export default function BattleMatch() {
       dispatch({ t: '_closed' });
     };
     return () => socket.close();
-  }, [params.action, params.teamSize, params.code, params.n, send, refresh]);
+  }, [params.action, params.game, params.teamSize, params.code, params.n, send, refresh]);
 
   const inMatch = s.status === 'starting' || s.status === 'round' || s.status === 'roundEnd';
   useStrictScreen(inMatch && !s.myForfeit, (reason) => {
@@ -198,7 +210,9 @@ export default function BattleMatch() {
           <Text style={{ fontSize: 48 }}>🔎</Text>
           <Text style={styles.big}>상대를 찾고 있어요</Text>
           <Body style={{ color: colors.inkSoft, marginTop: space(2) }}>
-            레이팅 {me.rating} 근처의 상대와 매칭해요 · 판돈 {me.battleStake}P
+            {isQuiz
+              ? '퀴즈 실력이 비슷한 상대와 매칭해요'
+              : `레이팅 ${me.rating} 근처의 상대와 매칭해요 · 판돈 ${me.battleStake}P`}
           </Body>
         </Card>
         <Button title="매칭 취소" kind="ghost" onPress={() => router.back()} />
@@ -221,7 +235,7 @@ export default function BattleMatch() {
           <Button
             title="코드 공유하기"
             kind="secondary"
-            onPress={() => Share.share({ message: `MEMORA 대결방 코드: ${room.code}` }).catch(() => undefined)}
+            onPress={() => Share.share({ message: `MEMORA ${isQuiz ? '성경퀴즈 ' : ''}대결방 코드: ${room.code}` }).catch(() => undefined)}
           />
         </Card>
         <View style={{ flexDirection: 'row', gap: space(3) }}>
@@ -289,7 +303,8 @@ export default function BattleMatch() {
                 style={[styles.delta, { color: mineRes.pointsDelta >= 0 ? colors.success : colors.danger }]}
                 testID="points-delta">
                 {mineRes.pointsDelta >= 0 ? '+' : ''}
-                {mineRes.pointsDelta}P
+                {mineRes.pointsDelta}
+                {unit}
               </Text>
               <Body style={{ color: colors.inkSoft }}>
                 레이팅 {mineRes.ratingBefore} → {mineRes.ratingAfter}
@@ -308,7 +323,8 @@ export default function BattleMatch() {
               </Text>
               <Text style={{ marginLeft: 'auto', fontWeight: '800', color: r.pointsDelta >= 0 ? colors.success : colors.danger }}>
                 {r.pointsDelta >= 0 ? '+' : ''}
-                {r.pointsDelta}P
+                {r.pointsDelta}
+                {unit}
               </Text>
             </View>
           ))}
@@ -337,7 +353,9 @@ export default function BattleMatch() {
         </Text>
       </View>
       <Body style={{ textAlign: 'center', color: colors.inkSoft, marginBottom: space(3) }}>
-        {BATTLE.roundsToWin}선승 · 판돈 {s.stake}P · 먼저 정확하게 암송하면 라운드 승리
+        {isQuiz
+          ? `${QUIZ_BATTLE.maxRounds}문제 ${QUIZ_BATTLE.roundsToWin}선승 · 먼저 맞히면 승리, 틀리면 다시 답할 수 없어요`
+          : `${BATTLE.roundsToWin}선승 · 판돈 ${s.stake}P · 먼저 정확하게 암송하면 라운드 승리`}
       </Body>
 
       {s.myForfeit ? (
@@ -374,13 +392,15 @@ export default function BattleMatch() {
                     {p.nickname} <Text style={{ color: colors.inkSoft, fontSize: 12 }}>{p.team}팀</Text>
                   </Text>
                   <Text style={{ fontSize: 12, color: s.forfeits[p.id] ? colors.danger : colors.inkSoft }}>
-                    {s.forfeits[p.id] ? '몰수패' : d ? (d.passed ? '✓ 완료' : '✗ 실패') : '입력 중…'}
+                    {s.forfeits[p.id] ? '몰수패' : d ? (d.passed ? '✓ 완료' : isQuiz ? '✗ 오답' : '✗ 실패') : isQuiz ? '생각 중…' : '입력 중…'}
                   </Text>
                 </View>
-                <ProgressBar
-                  value={d?.passed ? 1 : s.progress[p.id] ?? 0}
-                  color={p.team === myTeam ? colors.primary : colors.danger}
-                />
+                {isQuiz ? null : (
+                  <ProgressBar
+                    value={d?.passed ? 1 : s.progress[p.id] ?? 0}
+                    color={p.team === myTeam ? colors.primary : colors.danger}
+                  />
+                )}
               </View>
             );
           })}
@@ -398,10 +418,10 @@ export default function BattleMatch() {
             send({ t: 'round.progress', revealed, total });
           }}
           onChange={(v) => (answer.current = v)}
-          onSubmit={() => {
+          onSubmit={(choice) => {
             if (s.submitted) return;
             dispatch({ t: '_submitted' });
-            send({ t: 'round.submit', answer: answer.current });
+            send({ t: 'round.submit', answer: isQuiz ? (choice ?? null) : answer.current });
             answer.current = '';
             lastRevealed.current = -1;
           }}
@@ -420,11 +440,17 @@ export default function BattleMatch() {
                   : '라운드 패배'
                 : `${s.roundEnd.winner}팀 승리`}
           </Text>
-          <Body style={{ marginTop: space(3), textAlign: 'center' }}>
-            {s.roundEnd.answer.ref}
-            {'\n'}
-            {s.roundEnd.answer.text}
-          </Body>
+          {isQuiz ? (
+            <View style={{ width: '100%', marginTop: space(3) }}>
+              <QuizReveal r={s.roundEnd.answer} />
+            </View>
+          ) : (
+            <Body style={{ marginTop: space(3), textAlign: 'center' }}>
+              {s.roundEnd.answer.ref}
+              {'\n'}
+              {s.roundEnd.answer.text}
+            </Body>
+          )}
           <Body style={{ color: colors.inkSoft, marginTop: space(3) }}>잠시 후 다음 라운드가 시작돼요…</Body>
         </Card>
       ) : null}
@@ -454,12 +480,42 @@ function RoundView({
   submitted: boolean;
   onProgress: (revealed: number, total: number) => void;
   onChange: (v: string) => void;
-  onSubmit: () => void;
+  onSubmit: (choice?: number) => void;
 }) {
   const remaining = useCountdown(round.deadlineAt, round.serverNow, !submitted);
   useEffect(() => {
     if (remaining !== null && remaining <= 0 && !submitted) onSubmit();
   }, [remaining, submitted, onSubmit]);
+
+  const quiz = round.quiz;
+  const [picked, setPicked] = useState<number | null>(null);
+  if (quiz) {
+    return (
+      <View>
+        <View style={[styles.rowBetween, { marginBottom: space(3) }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
+            <Text style={{ color: colors.gold, fontWeight: '700' }}>문제 {round.round}</Text>
+            <DifficultyPill difficulty={quiz.difficulty} />
+          </View>
+          {remaining !== null ? <Timer ms={remaining} total={round.timeLimitSec * 1000} /> : null}
+        </View>
+        <Text style={styles.question} testID="battle-question">
+          {quiz.question}
+        </Text>
+        <Choices
+          choices={quiz.choices}
+          picked={picked}
+          disabled={submitted}
+          onPick={(i) => {
+            setPicked(i);
+            onSubmit(i);
+          }}
+        />
+        {submitted ? <Body style={{ textAlign: 'center', color: colors.inkSoft }}>답을 냈어요. 결과를 기다리는 중…</Body> : null}
+      </View>
+    );
+  }
+  const verse = round.verse!;
 
   return (
     <View>
@@ -467,7 +523,7 @@ function RoundView({
         <View>
           <Text style={{ color: colors.gold, fontWeight: '700' }}>라운드 {round.round} · 첫 글자 입력</Text>
           <Text style={styles.ref} testID="battle-ref">
-            {round.verse.ref}
+            {verse.ref}
           </Text>
         </View>
         {remaining !== null ? <Timer ms={remaining} total={round.timeLimitSec * 1000} /> : null}
@@ -479,13 +535,13 @@ function RoundView({
       ) : (
         <>
           <InitialsDrill
-            text={round.verse.text}
+            text={verse.text}
             practice={false}
             onChange={onChange}
             onProgress={onProgress}
-            onComplete={onSubmit}
+            onComplete={() => onSubmit()}
           />
-          <Button title="제출하기" onPress={onSubmit} style={{ marginTop: space(3) }} testID="battle-submit" />
+          <Button title="제출하기" onPress={() => onSubmit()} style={{ marginTop: space(3) }} testID="battle-submit" />
         </>
       )}
     </View>
@@ -520,6 +576,7 @@ const styles = StyleSheet.create({
   scoreNum: { color: '#fff', fontSize: 32, fontWeight: '900', marginHorizontal: space(3) },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   ref: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  question: { fontSize: 21, lineHeight: 31, fontWeight: '800', color: colors.ink, marginBottom: space(4) },
   warn: { backgroundColor: colors.dangerSoft, borderRadius: radius.sm, padding: space(3), marginBottom: space(3) },
   warnText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
 });

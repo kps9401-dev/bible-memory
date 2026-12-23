@@ -3,8 +3,8 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import type { BattleManager } from './battle';
 import type { Service } from './service';
 
-/** /ws?token=... 로 접속하는 대결용 WebSocket */
-export function attachBattleSocket(server: Server, service: Service, manager: BattleManager) {
+/** /ws?token=... 로 접속하는 대결용 WebSocket. &game=quiz 를 붙이면 성경퀴즈 대결 */
+export function attachBattleSocket(server: Server, service: Service, manager: BattleManager, quizManager?: BattleManager) {
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
   const alive = new WeakMap<WebSocket, boolean>();
   const byUser = new Map<number, Set<WebSocket>>();
@@ -15,7 +15,9 @@ export function attachBattleSocket(server: Server, service: Service, manager: Ba
   });
 
   wss.on('connection', (ws, req) => {
-    const token = new URL(req.url ?? '', 'http://x').searchParams.get('token') ?? undefined;
+    const query = new URL(req.url ?? '', 'http://x').searchParams;
+    const token = query.get('token') ?? undefined;
+    const game = query.get('game') === 'quiz' && quizManager ? quizManager : manager;
     let userId: number;
     try {
       userId = service.authenticate(token);
@@ -28,7 +30,7 @@ export function attachBattleSocket(server: Server, service: Service, manager: Ba
     mine.add(ws);
     byUser.set(userId, mine);
     ws.on('pong', () => alive.set(ws, true));
-    const conn = manager.connect(userId, (msg) => {
+    const conn = game.connect(userId, (msg) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
     });
     ws.on('message', (data) => {
@@ -38,12 +40,12 @@ export function attachBattleSocket(server: Server, service: Service, manager: Ba
       } catch {
         return;
       }
-      manager.handle(conn, msg);
+      game.handle(conn, msg);
     });
     ws.on('close', () => {
       mine.delete(ws);
       if (!mine.size) byUser.delete(userId);
-      manager.disconnect(conn);
+      game.disconnect(conn);
     });
   });
 
@@ -58,12 +60,16 @@ export function attachBattleSocket(server: Server, service: Service, manager: Ba
       ws.ping();
     }
   }, 30000);
-  const tick = setInterval(() => manager.tick(), 2000);
+  const tick = setInterval(() => {
+    manager.tick();
+    quizManager?.tick();
+  }, 2000);
   wss.on('close', () => {
     clearInterval(ping);
     clearInterval(tick);
     offRevoked();
     manager.dispose();
+    quizManager?.dispose();
   });
   return wss;
 }

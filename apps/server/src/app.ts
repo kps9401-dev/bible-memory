@@ -99,6 +99,15 @@ export function createApp(service: Service, options: AppOptions = {}) {
   // 2단계: 대결 기록 (실시간 대결은 /ws WebSocket)
   app.get('/api/battles', authed((_req, uid) => service.battleHistory(uid)));
 
+  // 성경퀴즈 (실시간 대결은 /ws?game=quiz)
+  const quiz = service.quiz;
+  app.get('/api/quiz', authed((_req, uid) => quiz.summary(uid)));
+  app.post('/api/quiz/sessions', authed((req, uid) => quiz.start(uid, req.body ?? {})));
+  app.post('/api/quiz/sessions/:id/next', authed((req, uid) => quiz.next(uid, id(req, 'id'))));
+  app.post('/api/quiz/sessions/:id/answer', authed((req, uid) => quiz.answer(uid, id(req, 'id'), req.body ?? {})));
+  app.get('/api/quiz/leaderboard', authed((req, uid) => quiz.leaderboard(uid, req.query.period)));
+  app.get('/api/quiz/battles', authed((_req, uid) => quiz.battleHistory(uid)));
+
   // 스토어 등록용 공개 페이지
   const contact = options.contact ?? {};
   app.get('/privacy', (_req, res) => {
