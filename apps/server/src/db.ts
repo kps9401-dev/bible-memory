@@ -158,6 +158,20 @@ CREATE TABLE IF NOT EXISTS quiz_battle_players (
 );
 `;
 
+// 비밀번호 찾기 인증번호 (사용자마다 마지막 하나만)
+const SCHEMA_RESET = `
+CREATE TABLE IF NOT EXISTS password_resets (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  email TEXT NOT NULL,
+  code_hash TEXT,                  -- NULL = 이미 사용함
+  expires_at INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER NOT NULL,
+  day TEXT NOT NULL,               -- 하루 횟수 제한용 (한국 시간)
+  day_count INTEGER NOT NULL
+);
+`;
+
 /** 계정을 지울 때 함께 지울 성경퀴즈 테이블 */
 export const QUIZ_USER_TABLES = ['quiz_stats', 'quiz_progress', 'quiz_sessions', 'quiz_ledger', 'quiz_battle_players'];
 
@@ -169,6 +183,8 @@ const USER_COLUMNS_V2: [string, string][] = [
   ['subscription_until', 'INTEGER'],
   ['subscription_plan', 'TEXT'],
   ['suspicious_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['google_sub', 'TEXT'], // 연결된 Google 계정의 고유 번호
+  ['email_verified', 'INTEGER NOT NULL DEFAULT 0'], // Google 로그인이나 인증번호로 본인 이메일임이 확인됨
 ];
 
 export function openDb(path: string): DB {
@@ -177,9 +193,11 @@ export function openDb(path: string): DB {
   db.exec(SCHEMA);
   db.exec(SCHEMA_V2);
   db.exec(SCHEMA_QUIZ);
+  db.exec(SCHEMA_RESET);
   for (const [name, def] of USER_COLUMNS_V2) addColumn(db, 'users', name, def);
   addColumn(db, 'attempts', 'flagged', 'TEXT'); // 의심 입력 사유 (too_fast 등)
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email COLLATE NOCASE)');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google ON users(google_sub)');
   return db;
 }
 

@@ -2,12 +2,15 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { getExplanation } from '@bm/core/src/explanations';
-import { accountDeletionPage, privacyPage } from './pages';
+import type { AccountAuth } from './account-auth';
+import { accountDeletionPage, loginExpiredPage, privacyPage } from './pages';
 import { ApiError, type Service } from './service';
 
 type Handler = (req: Request, userId: number) => unknown;
 
 export interface AppOptions {
+  /** Google 로그인·비밀번호 찾기. 없으면 앱에서 버튼을 숨긴다 */
+  accountAuth?: AccountAuth;
   /** 프록시(Fly.io·Render 등) 뒤에서 실제 접속 IP를 쓰기 위해 */
   trustProxy?: boolean;
   /** 가입·로그인 요청 제한: 같은 IP에서 windowMs 동안 최대 max회 */
@@ -24,6 +27,9 @@ export function createApp(service: Service, options: AppOptions = {}) {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
   const limitAuth = rateLimit(options.authRateLimit ?? { max: 20, windowMs: 10 * 60 * 1000 });
+
+  // Google 로그인은 한 번에 요청이 여러 번 오고 비밀번호를 추측할 수 없으므로 더 넉넉하게
+  const limitGoogle = rateLimit({ max: 100, windowMs: 10 * 60 * 1000 });
 
   // 앱(웹 미리보기 포함)에서 호출할 수 있도록 CORS 허용
   app.use((req, res, next) => {
@@ -88,6 +94,41 @@ export function createApp(service: Service, options: AppOptions = {}) {
   app.post('/api/auth/login', limitAuth, (req, res) => {
     res.json(service.login(req.body?.email, req.body?.password));
   });
+
+  // Google 로그인·비밀번호 찾기
+  const accountAuth = options.accountAuth;
+  app.get('/api/auth/options', (_req, res) => {
+    res.json(accountAuth?.features() ?? { google: false, passwordReset: false });
+  });
+  if (accountAuth) {
+    app.post('/api/auth/google/start', limitGoogle, (req, res) => {
+      res.json(accountAuth.googleStart(req.body?.challenge, req.body?.returnTo));
+    });
+    app.get('/api/auth/google/callback', limitGoogle, async (req, res) => {
+      const url = await accountAuth.googleCallback(req.query);
+      res.setHeader('Cache-Control', 'no-store');
+      if (url) res.redirect(url);
+      else res.status(400).type('html').send(loginExpiredPage());
+    });
+    app.post('/api/auth/google/finish', limitGoogle, (req, res) => {
+      res.json(accountAuth.googleFinish(req.body?.code, req.body?.verifier));
+    });
+    app.post('/api/auth/google/register', limitGoogle, (req, res) => {
+      res.status(201).json(accountAuth.googleRegister(req.body?.ticket, req.body?.nickname));
+    });
+    app.post(
+      '/api/auth/google/link',
+      limitGoogle,
+      authed((req, uid) => accountAuth.googleLink(uid, req.body?.code, req.body?.verifier)),
+    );
+    app.post('/api/auth/password/forgot', limitAuth, (req, res) => {
+      res.json(accountAuth.forgotPassword(req.body?.email));
+    });
+    app.post('/api/auth/password/reset', limitAuth, (req, res) => {
+      res.json(accountAuth.resetPassword(req.body?.email, req.body?.code, req.body?.password));
+    });
+  }
+
   app.post('/api/account/delete', limitAuth, authed((req, uid) => service.deleteAccount(uid, req.body?.password)));
 
   // 2단계: 구독
