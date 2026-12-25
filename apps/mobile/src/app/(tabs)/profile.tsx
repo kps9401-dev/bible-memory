@@ -2,10 +2,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION, MODE_LABEL, PASS_THRESHOLD, POINTS, REVIEW_INTERVALS_DAYS } from '@bm/core';
+import { GoogleButton } from '@/components/google-button';
 import { ServerSettings } from '@/components/server-settings';
 import { Body, Button, Card, Label, Screen, Title } from '@/components/ui';
 import { api, getApiUrl } from '@/lib/api';
-import { useAuth, useMe } from '@/lib/auth';
+import { useAuth, useAuthOptions, useMe } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
 /** 스토어 출시용 빌드에서는 테스트용 서버 주소 설정을 숨긴다 (eas.json production 프로필) */
@@ -14,6 +15,9 @@ const RELEASE_BUILD = process.env.EXPO_PUBLIC_RELEASE === '1';
 export default function Profile() {
   const me = useMe();
   const { signOut, setMe } = useAuth();
+  const options = useAuthOptions();
+  // 다른 기기에서 이 계정으로 들어올 방법이 있는지
+  const canReturn = me.googleLinked || !!me.email;
   const [confirm, setConfirm] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +47,7 @@ export default function Profile() {
     setDeleteBusy(true);
     setDeleteMsg(null);
     try {
-      await api.deleteAccount(me.email ? deletePassword : undefined);
+      await api.deleteAccount(me.hasPassword ? deletePassword : undefined);
       await signOut();
     } catch (e) {
       setDeleteMsg((e as Error).message);
@@ -106,9 +110,19 @@ export default function Profile() {
 
       <Card>
         <Label>계정</Label>
-        {me.email ? (
-          <Body style={{ marginBottom: space(3) }} >✓ 이메일 연결됨: {me.email}</Body>
-        ) : (
+        {me.googleLinked ? (
+          <Body style={{ marginBottom: space(3) }}>✓ Google 연결됨{me.email && !me.hasPassword ? `: ${me.email}` : ''}</Body>
+        ) : options.google ? (
+          <View style={{ marginBottom: space(4) }}>
+            <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
+              Google을 연결하면 휴대폰을 바꿔도 버튼 한 번으로 이 계정에 들어올 수 있어요.
+            </Body>
+            <GoogleButton title="Google 연결하기" intent="link" />
+          </View>
+        ) : null}
+        {me.email && me.hasPassword ? (
+          <Body style={{ marginBottom: space(3) }}>✓ 이메일 연결됨: {me.email}</Body>
+        ) : canReturn ? null : (
           <View style={{ marginBottom: space(4) }}>
             <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
               이메일을 연결하면 휴대폰을 바꿔도 레벨과 포인트를 그대로 이어갈 수 있어요.
@@ -144,9 +158,11 @@ export default function Profile() {
         )}
         {linkMsg ? <Body style={{ marginBottom: space(3) }}>{linkMsg}</Body> : null}
         <Body style={{ color: colors.inkSoft, marginBottom: space(3) }}>
-          {me.email
-            ? '로그아웃해도 이메일로 다시 로그인할 수 있어요.'
-            : '이메일을 연결하지 않고 로그아웃하면 이 계정으로 다시 들어올 수 없어요.'}
+          {me.googleLinked
+            ? '로그아웃해도 Google로 다시 로그인할 수 있어요.'
+            : me.email
+              ? '로그아웃해도 이메일로 다시 로그인할 수 있어요.'
+              : '아무것도 연결하지 않고 로그아웃하면 이 계정으로 다시 들어올 수 없어요.'}
         </Body>
         {confirm ? (
           <View style={{ gap: space(2) }}>
@@ -165,7 +181,7 @@ export default function Profile() {
         </Body>
         {deleting ? (
           <View style={{ gap: space(2) }}>
-            {me.email ? (
+            {me.hasPassword ? (
               <TextInput
                 value={deletePassword}
                 onChangeText={setDeletePassword}
@@ -182,7 +198,7 @@ export default function Profile() {
               kind="danger"
               onPress={deleteAccount}
               loading={deleteBusy}
-              disabled={!!me.email && !deletePassword}
+              disabled={me.hasPassword && !deletePassword}
               testID="delete-confirm"
             />
             <Button

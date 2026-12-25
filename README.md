@@ -140,7 +140,7 @@ python3 -I scripts/build_verses.py <bible_1961_krv.json 경로>
 | 몰수패 | 대결 중 화면 이탈 · 스크린샷 · 연결 끊김 · 기권 → 즉시 몰수패 |
 | 커닝 방지 강화 | Android 화면 캡처·녹화 차단, iOS 스크린샷 감지, 붙여넣기 차단, 사람이 칠 수 없는 속도의 정답은 서버가 불인정 |
 | 구독 | 가입 후 30일 무료. 이후 1~2단계 구절·복습·랭킹은 무료, 3단계 이상·Level 3+ 승급·대결은 구독 (월 3,900원 / 연 29,000원) |
-| 계정 연동 | 이메일·비밀번호 연결 → 새 기기에서 로그인 (이전 기기는 로그아웃됨) |
+| 계정 연동 | Google 또는 이메일·비밀번호 연결 → 새 기기에서 로그인 (이전 기기는 로그아웃됨). 비밀번호는 이메일 인증번호로 재설정 |
 
 ### 출시 전에 남은 일
 
@@ -160,6 +160,18 @@ python3 -I scripts/build_verses.py <bible_1961_krv.json 경로>
 처음 한 번: Fly.io 토큰을 저장소 **Settings → Secrets and variables → Actions → New repository secret** 에
 이름 `FLY_API_TOKEN` 으로 등록합니다. 앱과 DB 디스크는 첫 배포 때 자동으로 만들어집니다.
 Actions 화면의 **배포 (Fly.io) → Run workflow** 로 직접 실행할 수도 있습니다.
+
+### Google 로그인·비밀번호 찾기 켜기
+
+아래 키를 저장소 **Settings → Secrets and variables → Actions** 에 등록하고 배포하면 켜집니다. 없으면 앱에서 버튼이 보이지 않습니다.
+
+| Secret | 값 |
+|---|---|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud → Google Auth Platform → Clients 의 **Web application** 클라이언트. 리디렉션 URI: `https://malsseum-amsong.fly.dev/api/auth/google/callback` |
+| `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD` | 인증번호 메일을 보낼 Gmail 주소와 앱 비밀번호 (2단계 인증 필요) |
+
+- 앱도 서버를 거쳐 로그인하므로 Android용 클라이언트나 서명 지문(SHA-1) 등록은 필요 없습니다. 흐름은 `apps/server/src/account-auth.ts` 에 정리되어 있습니다.
+- 안드로이드 앱에서 쓰려면 새로 빌드해야 합니다 (`expo-web-browser`, `expo-crypto` 추가).
 
 ### PC에서 직접 배포
 

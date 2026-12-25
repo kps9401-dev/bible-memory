@@ -2,16 +2,19 @@ import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BIBLE_ATTRIBUTION } from '@bm/core';
+import { GoogleButton } from '@/components/google-button';
+import { PasswordReset } from '@/components/password-reset';
 import { ServerSettings } from '@/components/server-settings';
 import { ApiError } from '@/lib/api';
 import { Body, Button, Card, Loading, Screen } from '@/components/ui';
-import { useAuth } from '@/lib/auth';
+import { useAuth, useAuthOptions } from '@/lib/auth';
 import { colors, radius, space } from '@/constants/theme';
 
 export default function Welcome() {
   const { ready, me, notice, register, login } = useAuth();
+  const options = useAuthOptions();
   // 다른 기기 로그인으로 로그아웃된 경우에는 바로 이메일 로그인 화면으로
-  const [mode, setMode] = useState<'new' | 'login'>(() => (notice ? 'login' : 'new'));
+  const [mode, setMode] = useState<'new' | 'login' | 'reset'>(() => (notice ? 'login' : 'new'));
   const [nickname, setNickname] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,81 +66,105 @@ export default function Welcome() {
           </Card>
         ) : null}
 
-        {mode === 'new' ? (
-          <>
-            <Text style={styles.label}>닉네임</Text>
-            <TextInput
-              testID="nickname-input"
-              value={nickname}
-              onChangeText={setNickname}
-              placeholder="2~12자 (랭킹에 표시돼요)"
-              placeholderTextColor={colors.muted}
-              maxLength={12}
-              autoCorrect={false}
-              style={styles.input}
-              onSubmitEditing={submit}
-            />
-          </>
+        {mode === 'reset' ? (
+          <PasswordReset initialEmail={email.trim()} onCancel={() => setMode('login')} />
         ) : (
           <>
-            <Text style={styles.label}>이메일</Text>
-            <TextInput
-              testID="login-email"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="연결해 둔 이메일"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              style={styles.input}
+            {options.google ? (
+              <>
+                <GoogleButton title="Google로 계속하기" intent="login" />
+                <Text style={styles.or}>또는</Text>
+              </>
+            ) : null}
+            {mode === 'new' ? (
+              <>
+                <Text style={styles.label}>닉네임</Text>
+                <TextInput
+                  testID="nickname-input"
+                  value={nickname}
+                  onChangeText={setNickname}
+                  placeholder="2~12자 (랭킹에 표시돼요)"
+                  placeholderTextColor={colors.muted}
+                  maxLength={12}
+                  autoCorrect={false}
+                  style={styles.input}
+                  onSubmitEditing={submit}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>이메일</Text>
+                <TextInput
+                  testID="login-email"
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="연결해 둔 이메일"
+                  placeholderTextColor={colors.muted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  style={styles.input}
+                />
+                <Text style={styles.label}>비밀번호</Text>
+                <TextInput
+                  testID="login-password"
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="8자 이상"
+                  placeholderTextColor={colors.muted}
+                  secureTextEntry
+                  style={styles.input}
+                  onSubmitEditing={submit}
+                />
+              </>
+            )}
+            {error ? <Body style={{ color: colors.danger, marginTop: space(2) }}>{error}</Body> : null}
+            {nicknameTaken ? (
+              <Button
+                testID="go-email-login"
+                title="내 계정이에요 → 이메일로 로그인"
+                kind="ghost"
+                onPress={() => {
+                  setMode('login');
+                  setError(null);
+                  setNicknameTaken(false);
+                }}
+                style={{ marginTop: space(2) }}
+              />
+            ) : null}
+            <Button
+              testID="start-button"
+              title={mode === 'new' ? '시작하기' : '로그인'}
+              onPress={submit}
+              loading={busy}
+              disabled={mode === 'new' ? nickname.trim().length < 2 : !email.trim() || password.length < 8}
+              style={{ marginTop: space(4) }}
             />
-            <Text style={styles.label}>비밀번호</Text>
-            <TextInput
-              testID="login-password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="8자 이상"
-              placeholderTextColor={colors.muted}
-              secureTextEntry
-              style={styles.input}
-              onSubmitEditing={submit}
+            {mode === 'login' && options.passwordReset ? (
+              <Button
+                testID="forgot-password"
+                title="비밀번호를 잊었어요"
+                kind="ghost"
+                onPress={() => {
+                  setMode('reset');
+                  setError(null);
+                }}
+                style={{ marginTop: space(2) }}
+              />
+            ) : null}
+            <Button
+              testID="toggle-login"
+              title={mode === 'new' ? '이미 계정이 있어요 (이메일로 로그인)' : '처음이에요 (닉네임으로 시작)'}
+              kind="ghost"
+              onPress={() => {
+                setMode(mode === 'new' ? 'login' : 'new');
+                setError(null);
+                setNicknameTaken(false);
+              }}
+              style={{ marginTop: space(2) }}
             />
           </>
         )}
-        {error ? <Body style={{ color: colors.danger, marginTop: space(2) }}>{error}</Body> : null}
-        {nicknameTaken ? (
-          <Button
-            testID="go-email-login"
-            title="내 계정이에요 → 이메일로 로그인"
-            kind="ghost"
-            onPress={() => {
-              setMode('login');
-              setError(null);
-              setNicknameTaken(false);
-            }}
-            style={{ marginTop: space(2) }}
-          />
-        ) : null}
-        <Button
-          testID="start-button"
-          title={mode === 'new' ? '시작하기' : '로그인'}
-          onPress={submit}
-          loading={busy}
-          disabled={mode === 'new' ? nickname.trim().length < 2 : !email.trim() || password.length < 8}
-          style={{ marginTop: space(4) }}
-        />
-        <Button
-          testID="toggle-login"
-          title={mode === 'new' ? '이미 계정이 있어요 (이메일로 로그인)' : '처음이에요 (닉네임으로 시작)'}
-          kind="ghost"
-          onPress={() => {
-            setMode(mode === 'new' ? 'login' : 'new');
-            setError(null);
-            setNicknameTaken(false);
-          }}
-          style={{ marginTop: space(2) }}
-        />
         <Button
           testID="toggle-server"
           title={showServer ? '서버 설정 닫기' : '⚙️ 서버 주소 설정 (테스트용)'}
@@ -171,5 +198,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.ink,
   },
+  or: { textAlign: 'center', color: colors.muted, fontSize: 13, marginTop: space(4) },
   footnote: { textAlign: 'center', color: colors.muted, fontSize: 12, marginTop: space(6) },
 });

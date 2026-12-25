@@ -1,5 +1,6 @@
 # main 브랜치에 올라오면: 테스트 → Fly.io에 서버·웹 앱 배포
 # 필요한 것: 저장소 Settings → Secrets and variables → Actions 에 FLY_API_TOKEN
+# 선택: GOOGLE_CLIENT_ID·GOOGLE_CLIENT_SECRET (Google 로그인), GMAIL_ADDRESS·GMAIL_APP_PASSWORD (비밀번호 찾기 메일)
 name: 배포 (Fly.io)
 
 on:
@@ -61,6 +62,27 @@ jobs:
           if [ "$(flyctl volumes list -a "$APP" --json | jq length)" = "0" ]; then
             echo "DB 디스크(bm_data, 1GB)를 만듭니다."
             flyctl volumes create bm_data -a "$APP" --region nrt --size 1 --yes
+          fi
+
+      - name: 로그인 키 전달 (등록된 것만)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: |
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GMAIL_ADDRESS GMAIL_APP_PASSWORD; do
+            value=$(printf '%s' "${!name}" | tr -d '[:space:]')
+            if [ -n "$value" ]; then
+              printf '%s=%s\n' "$name" "$value" >> "$RUNNER_TEMP/keys"
+              echo "$name: 등록됨"
+            else
+              echo "$name: 없음 (해당 기능은 꺼진 채로 배포)"
+            fi
+          done
+          if [ -f "$RUNNER_TEMP/keys" ]; then
+            flyctl secrets import -a "$APP" --stage < "$RUNNER_TEMP/keys"
+            rm "$RUNNER_TEMP/keys"
           fi
 
       - name: 배포

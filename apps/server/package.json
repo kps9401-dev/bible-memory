@@ -12,7 +12,11 @@
   "dependencies": {
     "@bm/core": "*",
     "express": "^5.1.0",
+    "nodemailer": "^11.1.0",
     "tsx": "^4.23.15",
     "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.2"
   }
 }

@@ -51,6 +51,8 @@ function RootStack() {
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="welcome" options={{ headerShown: false }} />
       </Stack.Protected>
+      {/* Google에서 돌아오는 화면: 로그인 전(로그인·가입)과 후(계정 연결) 모두 열린다 */}
+      <Stack.Screen name="google-login" options={{ headerShown: false }} />
     </Stack>
   );
 }

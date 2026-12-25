@@ -1,5 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ApiError, api, loadApiUrl, loadToken, saveToken, setSessionRevokedHandler, type Me } from './api';
+import {
+  ApiError,
+  api,
+  loadApiUrl,
+  loadToken,
+  saveToken,
+  setSessionRevokedHandler,
+  type AuthOptions,
+  type Me,
+  type Session,
+} from './api';
 
 interface AuthState {
   ready: boolean;
@@ -9,6 +19,8 @@ interface AuthState {
   notice: string | null;
   register: (nickname: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  /** 서버가 내준 로그인(Google·비밀번호 재설정)을 이 기기에 저장 */
+  signIn: (session: Session) => Promise<void>;
   refresh: () => Promise<void>;
   setMe: (me: Me) => void;
   signOut: () => Promise<void>;
@@ -55,19 +67,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [refresh]);
 
-  const register = useCallback(async (nickname: string) => {
-    const { token, user } = await api.register(nickname);
+  const signIn = useCallback(async ({ token, user }: Session) => {
     await saveToken(token);
     setNotice(null);
     setMe(user);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const { token, user } = await api.login(email, password);
-    await saveToken(token);
-    setNotice(null);
-    setMe(user);
-  }, []);
+  const register = useCallback(async (nickname: string) => signIn(await api.register(nickname)), [signIn]);
+
+  const login = useCallback(
+    async (email: string, password: string) => signIn(await api.login(email, password)),
+    [signIn],
+  );
 
   const signOut = useCallback(async () => {
     await saveToken(null);
@@ -76,8 +87,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ready, me, error, notice, register, login, refresh, setMe, signOut }),
-    [ready, me, error, notice, register, login, refresh, signOut],
+    () => ({ ready, me, error, notice, register, login, signIn, refresh, setMe, signOut }),
+    [ready, me, error, notice, register, login, signIn, refresh, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -86,6 +97,19 @@ export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('AuthProvider 밖에서 useAuth를 사용했습니다.');
   return ctx;
+}
+
+/** 서버에 켜져 있는 로그인 기능. 확인하기 전이거나 연결이 안 되면 모두 꺼진 것으로 본다 */
+export function useAuthOptions(): AuthOptions {
+  const [options, setOptions] = useState<AuthOptions>({ google: false, passwordReset: false });
+  useEffect(() => {
+    let alive = true;
+    api.authOptions().then((o) => alive && setOptions(o), () => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return options;
 }
 
 /** 로그인된 화면에서만 사용 */

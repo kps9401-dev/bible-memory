@@ -171,8 +171,26 @@ export interface Me {
   rating: number;
   battleStake: number;
   email: string | null;
+  hasPassword: boolean;
+  googleLinked: boolean;
   subscription: Subscription;
 }
+
+export interface Session {
+  token: string;
+  user: Me;
+}
+
+/** 서버에 켜져 있는 로그인 기능 */
+export interface AuthOptions {
+  google: boolean;
+  passwordReset: boolean;
+}
+
+/** Google 로그인 결과: 계정이 있으면 로그인, 없으면 닉네임을 정해 가입 */
+export type GoogleFinish =
+  | ({ status: 'login' } & Session)
+  | { status: 'signup'; ticket: string; email: string | null };
 
 export interface Subscription {
   /** free = 결제 연결 전 전체 무료 개방 (구독 화면을 숨긴다) */
@@ -376,7 +394,7 @@ export interface QuizLeaderboard {
 // ---------- 호출 ----------
 
 export const api = {
-  register: (nickname: string) => request<{ token: string; user: Me }>('POST', '/auth/register', { nickname }),
+  register: (nickname: string) => request<Session>('POST', '/auth/register', { nickname }),
   me: () => request<Me>('GET', '/me'),
   verses: () => request<VerseItem[]>('GET', '/verses'),
   explanation: (verseId: string) =>
@@ -393,7 +411,18 @@ export const api = {
   linkAccount: (email: string, password: string) => request<Me>('POST', '/auth/link', { email, password }),
   deleteAccount: (password?: string) => request<{ ok: true }>('POST', '/account/delete', { password }),
   login: (email: string, password: string) =>
-    request<{ token: string; user: Me }>('POST', '/auth/login', { email, password }),
+    request<Session>('POST', '/auth/login', { email, password }),
+  authOptions: () => request<AuthOptions>('GET', '/auth/options'),
+  googleStart: (challenge: string, returnTo: string) =>
+    request<{ url: string }>('POST', '/auth/google/start', { challenge, returnTo }),
+  googleFinish: (code: string, verifier: string) =>
+    request<GoogleFinish>('POST', '/auth/google/finish', { code, verifier }),
+  googleRegister: (ticket: string, nickname: string) =>
+    request<Session>('POST', '/auth/google/register', { ticket, nickname }),
+  googleLink: (code: string, verifier: string) => request<Me>('POST', '/auth/google/link', { code, verifier }),
+  forgotPassword: (email: string) => request<{ ok: true }>('POST', '/auth/password/forgot', { email }),
+  resetPassword: (email: string, code: string, password: string) =>
+    request<Session>('POST', '/auth/password/reset', { email, code, password }),
   plans: () => request<{ plans: Plan[]; trialDays: number; devBilling: boolean }>('GET', '/subscription/plans'),
   purchase: (planId: Plan['id'], provider: 'dev' | 'apple' | 'google', receipt?: string) =>
     request<Me>('POST', '/subscription/purchase', { planId, provider, receipt }),

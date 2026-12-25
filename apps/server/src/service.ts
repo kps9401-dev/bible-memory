@@ -47,6 +47,7 @@ interface UserRow {
   rating: number;
   email: string | null;
   password_hash: string | null;
+  google_sub: string | null;
   subscription_until: number | null;
   subscription_plan: string | null;
 }
@@ -121,7 +122,7 @@ export class Service {
     }
     const exists = this.db.prepare('SELECT 1 FROM users WHERE nickname = ?').get(nickname);
     if (exists) {
-      throw new ApiError(409, '이미 사용 중인 닉네임입니다. 내 계정이라면 아래 "이메일로 로그인"을 눌러 주세요.');
+      throw new ApiError(409, '이미 사용 중인 닉네임입니다. 내 계정이라면 아래 로그인 버튼을 눌러 주세요.');
     }
     const token = randomBytes(32).toString('hex');
     const info = this.db
@@ -179,6 +180,8 @@ export class Service {
       rating: u.rating,
       battleStake: battleStake(u.level),
       email: u.email,
+      hasPassword: !!u.password_hash,
+      googleLinked: !!u.google_sub,
       subscription: this.subscription(u),
     };
   }
@@ -551,7 +554,10 @@ export class Service {
     const taken = this.db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, userId);
     if (taken) throw new ApiError(409, '이미 다른 계정에 연결된 이메일입니다.');
     this.db
-      .prepare('UPDATE users SET email = ?, password_hash = ? WHERE id = ?')
+      .prepare(
+        `UPDATE users SET email_verified = CASE WHEN email = ?1 THEN email_verified ELSE 0 END,
+           email = ?1, password_hash = ?2 WHERE id = ?3`,
+      )
       .run(email, hashPassword(password), userId);
     return this.me(userId);
   }
@@ -563,15 +569,20 @@ export class Service {
     if (!u || !u.password_hash || typeof password !== 'string' || !verifyPassword(password, u.password_hash)) {
       throw new ApiError(401, '이메일 또는 비밀번호가 올바르지 않습니다.');
     }
+    return this.startSession(u.id);
+  }
+
+  /** 본인 확인을 마친 사용자를 이 기기에 로그인시킨다. 이전 기기는 로그아웃된다. */
+  startSession(userId: number) {
     const token = randomBytes(32).toString('hex');
-    this.db.prepare('UPDATE users SET token_hash = ? WHERE id = ?').run(hashToken(token), u.id);
-    for (const listener of this.revokeListeners) listener(u.id);
-    return { token, user: this.me(u.id) };
+    this.db.prepare('UPDATE users SET token_hash = ? WHERE id = ?').run(hashToken(token), userId);
+    for (const listener of this.revokeListeners) listener(userId);
+    return { token, user: this.me(userId) };
   }
 
   /**
    * 회원 탈퇴: 계정과 모든 기록(진도·시도·승급 시험·포인트·대결·성경퀴즈 기록)을 지운다.
-   * 이메일이 연결된 계정은 비밀번호를 다시 확인한다. 열려 있는 대결 연결도 끊는다.
+   * 비밀번호가 있는 계정은 비밀번호를 다시 확인한다. 열려 있는 대결 연결도 끊는다.
    */
   deleteAccount(userId: number, password: unknown) {
     const u = this.user(userId);
@@ -580,7 +591,7 @@ export class Service {
     }
     this.db.exec('BEGIN');
     try {
-      for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players', ...QUIZ_USER_TABLES]) {
+      for (const table of ['progress', 'attempts', 'promotion_tests', 'points_ledger', 'battle_players', 'password_resets', ...QUIZ_USER_TABLES]) {
         this.db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
       }
       this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
@@ -763,7 +774,7 @@ export class Service {
   }
 }
 
-function hashPassword(password: string): string {
+export function hashPassword(password: string): string {
   const salt = randomBytes(16);
   const hash = scryptSync(password, salt, 32);
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
