@@ -10,7 +10,8 @@ COPY apps/mobile/package.json apps/mobile/
 RUN npm ci --no-audit --no-fund
 COPY packages/core packages/core
 COPY apps/mobile apps/mobile
-RUN cd apps/mobile && CI=1 npx expo export --platform web --output-dir dist
+# 공개 웹 앱에서는 테스트용 서버 주소 설정을 숨긴다
+RUN cd apps/mobile && CI=1 EXPO_PUBLIC_RELEASE=1 npx expo export --platform web --output-dir dist
 
 # ---- 2단계: 실행 이미지 (서버 의존성만) ----
 FROM node:22-slim

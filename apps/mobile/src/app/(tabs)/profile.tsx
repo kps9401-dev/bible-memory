@@ -7,10 +7,8 @@ import { ServerSettings } from '@/components/server-settings';
 import { Body, Button, Card, Label, Screen, Title } from '@/components/ui';
 import { api, getApiUrl } from '@/lib/api';
 import { useAuth, useAuthOptions, useMe } from '@/lib/auth';
+import { RELEASE_BUILD } from '@/lib/release';
 import { colors, radius, space } from '@/constants/theme';
-
-/** 스토어 출시용 빌드에서는 테스트용 서버 주소 설정을 숨긴다 (eas.json production 프로필) */
-const RELEASE_BUILD = process.env.EXPO_PUBLIC_RELEASE === '1';
 
 export default function Profile() {
   const me = useMe();

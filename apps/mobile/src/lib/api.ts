@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type { DrillMode, QuizCategory, QuizDifficulty, QuizKind, QuizType } from '@bm/core';
+import { RELEASE_BUILD } from './release';
 
 /**
  * 서버 주소
@@ -36,6 +37,8 @@ export function getWsUrl() {
 
 /** 저장해 둔 서버 주소를 불러온다 (앱 시작 시 한 번) */
 export async function loadApiUrl(): Promise<string> {
+  // 공개 빌드에는 주소를 되돌릴 화면이 없으므로, 예전에 저장한 테스트 주소는 쓰지 않는다
+  if (RELEASE_BUILD) return apiUrl;
   try {
     const saved = await AsyncStorage.getItem(API_URL_KEY);
     if (saved) apiUrl = saved;
