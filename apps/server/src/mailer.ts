@@ -12,11 +12,11 @@ export function createGmailMailer(address: string, appPassword: string): Mailer 
   return {
     async sendResetCode(to, code, minutes) {
       await transport.sendMail({
-        from: { name: 'MEMORA', address },
+        from: { name: '말씀 FIT', address },
         to,
-        subject: `[MEMORA] 비밀번호 재설정 인증번호 ${code}`,
+        subject: `[말씀 FIT] 비밀번호 재설정 인증번호 ${code}`,
         text: [
-          'MEMORA 비밀번호 재설정 인증번호입니다.',
+          '말씀 FIT 비밀번호 재설정 인증번호입니다.',
           '',
           `인증번호: ${code}`,
           '',
