@@ -7,7 +7,7 @@ function layout(title: string, body: string) {
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · MEMORA</title>
+<title>${title} · 말씀 FIT</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;max-width:720px;margin:0 auto;padding:24px 20px 64px;line-height:1.7;color:#2b2620;background:#F6F1E7}
 h1{font-size:24px}h2{font-size:18px;margin-top:32px}table{border-collapse:collapse;width:100%;font-size:14px}
@@ -17,16 +17,16 @@ td,th{border:1px solid #d9cfbd;padding:8px;text-align:left;vertical-align:top}th
 }
 
 function contact(email: string | undefined, operator: string | undefined) {
-  const who = escape(operator || 'MEMORA 운영자');
+  const who = escape(operator || '말씀 FIT 운영자');
   return email ? `${who} · <a href="mailto:${escape(email)}">${escape(email)}</a>` : who;
 }
 
 export function privacyPage(email?: string, operator?: string) {
   return layout(
     '개인정보처리방침',
-    `<h1>MEMORA(말씀 암송) 개인정보처리방침</h1>
+    `<h1>말씀 FIT(성경암송, 이전 이름 MEMORA) 개인정보처리방침</h1>
 <p class="muted">시행일: ${EFFECTIVE_DATE}</p>
-<p>MEMORA(이하 "앱")은 성경 구절 암송을 돕는 서비스입니다. 앱은 서비스 제공에 꼭 필요한 정보만 처리하며, 광고나 마케팅에 쓰거나 제3자에게 판매하지 않습니다.</p>
+<p>말씀 FIT(이하 "앱")은 성경 구절 암송을 돕는 서비스입니다. 앱은 서비스 제공에 꼭 필요한 정보만 처리하며, 광고나 마케팅에 쓰거나 제3자에게 판매하지 않습니다.</p>
 
 <h2>1. 처리하는 정보와 목적</h2>
 <table>
@@ -79,10 +79,10 @@ export function privacyPage(email?: string, operator?: string) {
 export function accountDeletionPage(email?: string, operator?: string) {
   return layout(
     '계정 삭제 안내',
-    `<h1>MEMORA(말씀 암송) 계정 삭제 안내</h1>
+    `<h1>말씀 FIT(성경암송, 이전 이름 MEMORA) 계정 삭제 안내</h1>
 <h2>앱에서 직접 삭제 (바로 처리)</h2>
 <ol>
-<li>MEMORA 앱을 열고 <b>내 정보</b> 탭으로 갑니다.</li>
+<li>말씀 FIT 앱을 열고 <b>내 정보</b> 탭으로 갑니다.</li>
 <li>아래쪽 <b>회원 탈퇴</b>를 누릅니다.</li>
 <li>비밀번호를 만든 계정은 비밀번호를 입력하고 <b>계정 영구 삭제</b>를 누릅니다.</li>
 </ol>
@@ -100,7 +100,7 @@ export function loginExpiredPage() {
   return layout(
     '로그인 시간 지남',
     `<h1>로그인 시간이 지났어요</h1>
-<p>MEMORA 앱(또는 <a href="/">웹 앱</a>)으로 돌아가 <b>Google로 계속하기</b>를 다시 눌러 주세요.</p>`,
+<p>말씀 FIT 앱(또는 <a href="/">웹 앱</a>)으로 돌아가 <b>Google로 계속하기</b>를 다시 눌러 주세요.</p>`,
   );
 }
 
