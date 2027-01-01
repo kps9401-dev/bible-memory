@@ -8,6 +8,7 @@ import { ServerSettings } from '@/components/server-settings';
 import { ApiError } from '@/lib/api';
 import { Body, Button, Card, Loading, Screen } from '@/components/ui';
 import { useAuth, useAuthOptions } from '@/lib/auth';
+import { RELEASE_BUILD } from '@/lib/release';
 import { colors, radius, space } from '@/constants/theme';
 
 export default function Welcome() {
@@ -165,18 +166,22 @@ export default function Welcome() {
             />
           </>
         )}
-        <Button
-          testID="toggle-server"
-          title={showServer ? '서버 설정 닫기' : '⚙️ 서버 주소 설정 (테스트용)'}
-          kind="ghost"
-          onPress={() => setShowServer((v) => !v)}
-          style={{ marginTop: space(6) }}
-        />
-        {showServer ? (
-          <Card style={{ marginTop: space(3) }}>
-            <ServerSettings onChanged={() => setError(null)} />
-          </Card>
-        ) : null}
+        {RELEASE_BUILD ? null : (
+          <>
+            <Button
+              testID="toggle-server"
+              title={showServer ? '서버 설정 닫기' : '⚙️ 서버 주소 설정 (테스트용)'}
+              kind="ghost"
+              onPress={() => setShowServer((v) => !v)}
+              style={{ marginTop: space(6) }}
+            />
+            {showServer ? (
+              <Card style={{ marginTop: space(3) }}>
+                <ServerSettings onChanged={() => setError(null)} />
+              </Card>
+            ) : null}
+          </>
+        )}
         <Text style={styles.footnote}>{BIBLE_ATTRIBUTION}</Text>
       </Screen>
     </KeyboardAvoidingView>
